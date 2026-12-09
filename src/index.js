@@ -584,7 +584,7 @@ async function runGroupAdminCommand(sock, msg, jid, cmd, rawArgs, content) {
       "┃",
       "╰━━〔 D A N N Y  N E X U S 〕━━╯",
       unknownCount ? "⚠ WhatsApp did not share presence for " + unknownCount + " member(s). Their status is not confirmed." : "◇ PRESENCE DATA RECEIVED"
-    ].join("\\n");
+    ].join("\n");
     const mentions = rows.map(row => row.mentionId).filter(Boolean);
     await sock.sendMessage(jid, { text: message, ...(mentions.length ? { mentions } : {}) });
     return true;
