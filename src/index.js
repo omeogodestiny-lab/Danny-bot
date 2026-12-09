@@ -95,7 +95,7 @@ app.post("/owner/command", dashboardAuth, async (req, res) => {
   const raw = String(req.body.command || "").trim();
   if (!raw) return res.status(400).json({ error: "Type a command first." });
   const commandText = raw.startsWith(PREFIX) ? raw : PREFIX + raw;
-  const [name] = commandText.slice(PREFIX.length).trim().split(/\\s+/);
+  const [name] = commandText.slice(PREFIX.length).trim().split(/\s+/);
   const cmd = (name || "").toLowerCase();
 
   if (cmd === "ping") {
@@ -105,8 +105,8 @@ app.post("/owner/command", dashboardAuth, async (req, res) => {
     return res.json({
       ok: true,
       command: commandText,
-      reply: `🤖 *${BOT_NAME}*\\n\\n` +
-        `${PREFIX}menu - Show commands\\n${PREFIX}ping - Check bot status\\n${PREFIX}help - Help\\n\\n` +
+      reply: `🤖 *${BOT_NAME}*\n\n` +
+        `${PREFIX}menu - Show commands\n${PREFIX}ping - Check bot status\n${PREFIX}help - Help\n\n` +
         "More features will be added as API routes are integrated."
     });
   }
