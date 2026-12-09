@@ -55,6 +55,23 @@ async function runExtraCommand(sock, jid, cmd, rawArgs, ctx = {}) {
       "\nSynopsis: " + clip(a.synopsis || "No synopsis available.", 1200) + "\n" + a.url);
   }
 
+  if (cmd === "waifu") {
+    const data = await fetchJson("https://nekos.best/api/v2/waifu");
+    const waifu = data.results?.[0];
+    if (!waifu?.url) throw new Error("The waifu image provider returned no image. Try again shortly.");
+    const imageResponse = await fetch(waifu.url, {
+      headers: { "User-Agent": "DannyBot/1.0" },
+      signal: AbortSignal.timeout(20000)
+    });
+    if (!imageResponse.ok) throw new Error("Could not download the anime image. Try again shortly.");
+    const imageBuffer = Buffer.from(await imageResponse.arrayBuffer());
+    const caption = "◈ NEXUS WAIFU\n" +
+      (waifu.anime_name ? "Anime: " + waifu.anime_name + "\n" : "") +
+      (waifu.artist_name ? "Artist: " + waifu.artist_name + "\n" : "") +
+      "Source: nekos.best";
+    return sock.sendMessage(jid, { image: imageBuffer, caption });
+  }
+
   if (cmd === "github") {
     if (!args) return need("github <username or owner/repository>");
     const isRepo = args.includes("/");
@@ -185,7 +202,7 @@ async function runExtraCommand(sock, jid, cmd, rawArgs, ctx = {}) {
 }
 
 const EXTRA_COMMANDS = [
-  "weather","translate","anime","github","define","dictionary","joke","fact","trivia","currency","qr",
+  "weather","translate","anime","waifu","github","define","dictionary","joke","fact","trivia","currency","qr",
   "country","pokemon","advice","goodnight","goodmorning","eightball","compliment","reverse","url","news"
 ];
 
