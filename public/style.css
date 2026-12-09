@@ -12,3 +12,6 @@ input{display:block;width:100%;padding:13px;border:1px solid #34405b;border-radi
 label{font-size:13px;color:#c5ccda}.qr{min-height:190px;display:grid;place-items:center;text-align:center;color:#929bb0;background:#0b101a;border:1px dashed #34405b;border-radius:14px;padding:16px;margin:12px 0;font-size:13px}
 .qr img{width:min(260px,100%);background:white;padding:10px;border-radius:8px}.code{font-size:26px;letter-spacing:5px;font-weight:800;margin:18px 0;color:#b9b1ff}
 code{display:inline-block;background:#080d16;padding:10px 12px;border-radius:8px;color:#b9b1ff}footer{text-align:center;font-size:12px;padding:15px}
+
+.reply{white-space:pre-wrap;overflow-wrap:anywhere;min-height:64px;background:#0b101a;border:1px solid #34405b;border-radius:12px;padding:14px;color:#cfd5e3;font:13px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace;margin:12px 0 0}
+#ownerForm{margin-top:12px}
