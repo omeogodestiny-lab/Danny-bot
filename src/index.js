@@ -197,7 +197,7 @@ async function startWhatsApp() {
           const jidType = (value) => String(value || "").split("@")[1] || "unknown";
           const rawOwnIds = [sock.user?.id, sock.user?.lid].filter(Boolean);
           const rawChatIds = [jid, msg.key.remoteJidAlt].filter(Boolean);
-          const normalizeJid = (value) => String(value || "").replace(/:\\d+@/, "@").toLowerCase();
+          const normalizeJid = (value) => String(value || "").replace(/:\d+@/, "@").toLowerCase();
           console.log("WhatsApp message diagnostic: " + JSON.stringify({
             fromMe: Boolean(msg.key.fromMe),
             hasMessage: Boolean(msg.message),
