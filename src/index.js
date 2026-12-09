@@ -38,7 +38,7 @@ const AUTH_DIR = process.env.AUTH_DIR || path.join(__dirname, "..", "data", "aut
 const API_BASE = (process.env.KNIGHTBOT_BASE_URL || "https://knightbotapi.stream").replace(/\/+$/, "");
 const API_KEY = process.env.KNIGHTBOT_API_KEY || "";
 const GEMINI_API_KEY = process.env.GEMINI_API_KEY || "";
-const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
 const aiChatHistory = new Map();
 
 function nexusMenu() {
