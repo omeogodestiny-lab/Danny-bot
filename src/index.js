@@ -86,6 +86,8 @@ function nexusMenu() {
     line("weather <city>"),
     line("translate <lang>|<text>"),
     line("anime <title>"),
+    line("song <title>"),
+    line("lyrics <title>"),
     line("waifu", "Random SFW anime image"),
     line("github <user/repo>"),
     line("define <word>"),
