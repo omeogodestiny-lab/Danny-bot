@@ -461,7 +461,7 @@ const handledMessages = new Set();
           const commandParts = text.slice(PREFIX.length).trim().split(/\s+/);
           const cmd = (commandParts.shift() || "").toLowerCase();
           const rawArgs = commandParts.join(" ");
-          const supported = ["ping", "menu", "help", "ai", "download", "usage", "blur", "pixelate", "grayscale", "circle", "upscale", "meme", "ascii", "colors", "removebg", "welcome", "goodbye", "rank", "quote", "wanted", "jail", "ytcard", ...EXTRA_COMMANDS];
+          const supported = ["ping", "menu", "help", "ai", "vv", "download", "usage", "blur", "pixelate", "grayscale", "circle", "upscale", "meme", "ascii", "colors", "removebg", "welcome", "goodbye", "rank", "quote", "wanted", "jail", "ytcard", ...EXTRA_COMMANDS];
           if (!supported.includes(cmd)) continue;
 
           if (messageId) {
@@ -469,7 +469,41 @@ const handledMessages = new Set();
             if (handledMessages.size > 500) handledMessages.delete(handledMessages.values().next().value);
           }
 
-          if (cmd === "ping") {
+          if (cmd === "vv") {
+            const contextInfo =
+              content?.extendedTextMessage?.contextInfo ||
+              content?.imageMessage?.contextInfo ||
+              content?.videoMessage?.contextInfo ||
+              content?.documentMessage?.contextInfo;
+            const quoted = contextInfo?.quotedMessage;
+            if (!quoted) {
+              await sock.sendMessage(jid, { text: "Reply to a message with .vv to check whether it is marked view-once. This command only checks message metadata; it does not save or bypass view-once media." });
+            } else {
+              let quotedContent = quoted;
+              let isViewOnce = false;
+              while (quotedContent) {
+                if (quotedContent.viewOnceMessage?.message) {
+                  isViewOnce = true;
+                  quotedContent = quotedContent.viewOnceMessage.message;
+                } else if (quotedContent.viewOnceMessageV2?.message) {
+                  isViewOnce = true;
+                  quotedContent = quotedContent.viewOnceMessageV2.message;
+                } else if (quotedContent.ephemeralMessage?.message) {
+                  quotedContent = quotedContent.ephemeralMessage.message;
+                } else {
+                  break;
+                }
+              }
+              const mediaType = quotedContent?.imageMessage ? "image" :
+                quotedContent?.videoMessage ? "video" :
+                quotedContent?.audioMessage ? "audio" :
+                quotedContent?.documentMessage ? "document" : "unknown media";
+              const reply = isViewOnce
+                ? "Detected a view-once " + mediaType + ". WhatsApp restricts saving this media. Ask the sender to resend it as a regular photo or video if you need a copy."
+                : "The quoted message does not appear to be marked view-once (" + mediaType + "). Use WhatsApp's normal save/export options only for media you have permission to keep.";
+              await sock.sendMessage(jid, { text: reply });
+            }
+          } else if (cmd === "ping") {
             await sock.sendMessage(jid, { text: "Pong! 🏓 Danny Bot is online." });
             console.log("Danny Bot replied to .ping");
           } else if (cmd === "menu" || cmd === "help") {
