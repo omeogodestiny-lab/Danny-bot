@@ -37,8 +37,9 @@ const BOT_NAME = process.env.BOT_NAME || "Danny Bot";
 const AUTH_DIR = process.env.AUTH_DIR || path.join(__dirname, "..", "data", "auth");
 const API_BASE = (process.env.KNIGHTBOT_BASE_URL || "https://knightbotapi.stream").replace(/\/+$/, "");
 const API_KEY = process.env.KNIGHTBOT_API_KEY || "";
-const GROQ_API_KEY = process.env.GROQ_API_KEY || "";
-const GROQ_MODEL = process.env.GROQ_MODEL || "openai/gpt-oss-120b";
+const GEMINI_API_KEY = process.env.GEMINI_API_KEY || "";
+const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+const aiChatHistory = new Map();
 
 function nexusMenu() {
   const line = (command, description = "") =>
@@ -300,43 +301,68 @@ function knightResultText(value) {
   return JSON.stringify(result, null, 2).slice(0, 3500);
 }
 
-async function groqChat(prompt) {
-  if (!GROQ_API_KEY) {
-    throw new Error("Groq is not configured yet. Add GROQ_API_KEY in Railway Variables.");
+async function geminiChat(prompt, chatId) {
+  if (!GEMINI_API_KEY) {
+    throw new Error("Gemini is not configured yet. Add GEMINI_API_KEY in Railway Variables.");
   }
-  const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-    method: "POST",
-    headers: {
-      "Authorization": "Bearer " + GROQ_API_KEY,
-      "Content-Type": "application/json"
-    },
-    body: JSON.stringify({
-      model: GROQ_MODEL,
-      messages: [
-        { role: "system", content: "You are Danny Bot, a helpful, friendly WhatsApp assistant. Be clear, accurate, concise, and age-appropriate. Do not claim to have performed actions you cannot perform." },
-        { role: "user", content: prompt }
-      ],
-      temperature: 0.7,
-      max_completion_tokens: 1200
-    }),
-    signal: AbortSignal.timeout(45000)
-  });
+
+  const history = aiChatHistory.get(chatId) || [];
+  const contents = [
+    ...history,
+    { role: "user", parts: [{ text: prompt }] }
+  ];
+
+  const response = await fetch(
+    "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(GEMINI_MODEL) + ":generateContent",
+    {
+      method: "POST",
+      headers: {
+        "x-goog-api-key": GEMINI_API_KEY,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        systemInstruction: {
+          parts: [{
+            text: "You are Danny Bot, a helpful, friendly WhatsApp assistant. Be conversational and natural, like a capable general-purpose AI assistant. Be clear, accurate, concise, and age-appropriate. Remember the context within this chat when responding to follow-up messages. Do not claim to have performed actions you cannot perform."
+          }]
+        },
+        contents,
+        generationConfig: {
+          temperature: 0.7,
+          maxOutputTokens: 1200
+        }
+      }),
+      signal: AbortSignal.timeout(45000)
+    }
+  );
+
+  const data = await response.json().catch(() => ({}));
   if (!response.ok) {
-    const body = await response.json().catch(() => ({}));
-    const detail = body.error?.message || body.message || "Groq API request failed.";
+    const detail = data.error?.message || "Gemini API request failed.";
     if (response.status === 429) {
-      const retryAfter = response.headers.get("retry-after");
-      throw new Error("Groq rate limit reached." + (retryAfter ? " Try again in " + retryAfter + " seconds." : " Try again later."));
+      throw new Error("Gemini free-tier limit reached. Wait a little and try again.");
     }
     if (response.status === 401 || response.status === 403) {
-      throw new Error("Groq rejected the API key. Check GROQ_API_KEY in Railway Variables.");
+      throw new Error("Gemini rejected the API key. Check GEMINI_API_KEY in Railway Variables.");
     }
-    throw new Error("Groq returned HTTP " + response.status + ": " + String(detail).slice(0, 250));
+    throw new Error("Gemini returned HTTP " + response.status + ": " + String(detail).slice(0, 250));
   }
-  const data = await response.json();
-  const answer = data.choices?.[0]?.message?.content;
-  if (!answer) throw new Error("Groq returned an empty response.");
-  return String(answer).slice(0, 6000);
+
+  const answer = (data.candidates?.[0]?.content?.parts || [])
+    .map(part => part.text || "")
+    .join("")
+    .trim();
+  if (!answer) {
+    const reason = data.candidates?.[0]?.finishReason;
+    throw new Error(reason ? "Gemini did not return text (finish reason: " + reason + ")." : "Gemini returned an empty response.");
+  }
+
+  const updatedHistory = [
+    ...contents,
+    { role: "model", parts: [{ text: answer }] }
+  ].slice(-12);
+  aiChatHistory.set(chatId, updatedHistory);
+  return answer.slice(0, 6000);
 }
 
 async function runKnightCommand(sock, jid, cmd, rawArgs) {
@@ -362,7 +388,7 @@ async function runKnightCommand(sock, jid, cmd, rawArgs) {
   };
   if (cmd === "ai") {
     if (!args) return failUsage("ai <message>");
-    const answer = await groqChat(args);
+    const answer = await geminiChat(args, jid);
     return sock.sendMessage(jid, { text: answer });
   }
   if (cmd === "usage") {
