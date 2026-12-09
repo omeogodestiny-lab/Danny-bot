@@ -148,7 +148,7 @@ async function startWhatsApp() {
     sock.ev.on("messages.upsert", async ({ messages, type }) => {
       if (type !== "notify") return;
       for (const msg of messages) {
-        if (!msg.message || msg.key.fromMe) continue;
+        if (!msg.message) continue; // Allow commands sent from the linked phone too.
         const jid = msg.key.remoteJid;
         if (!jid || jid === "status@broadcast") continue;
         const text = msg.message.conversation ||
