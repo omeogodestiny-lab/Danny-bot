@@ -18,6 +18,34 @@ async function runExtraCommand(sock, jid, cmd, rawArgs, ctx = {}) {
   const need = (syntax) => usage(sock, jid, syntax);
   const encode = encodeURIComponent;
 
+  if (cmd === "song" || cmd === "lyrics") {
+    if (!args) return need(cmd + " <song title or artist>");
+    const response = await fetch("https://api.deezer.com/search?q=" + encode(args) + "&limit=3", {
+      headers: { "User-Agent": "DannyBot/1.0 (music search)" },
+      signal: AbortSignal.timeout(12000)
+    });
+    if (!response.ok) throw new Error("Music search is temporarily unavailable (HTTP " + response.status + ").");
+    const data = await response.json();
+    const tracks = (data.data || []).filter(t => t.title && t.artist?.name);
+    if (!tracks.length) return send("No matching songs found. Try adding the artist name.");
+    if (cmd === "lyrics") {
+      const t = tracks[0];
+      const geniusSearch = "https://genius.com/search?q=" + encode(t.title + " " + t.artist.name);
+      return send("◈ NEXUS LYRICS SEARCH\\n" +
+        "Song: " + t.title + "\\nArtist: " + t.artist.name + "\\nAlbum: " + (t.album?.title || "Unknown") +
+        "\\n\\nOpen the licensed lyrics page: " + geniusSearch +
+        "\\n\\nDanny Bot links to the lyrics source instead of reproducing copyrighted lyrics.");
+    }
+    const lines = tracks.map((t, i) =>
+      (i + 1) + ". " + t.title + " — " + t.artist.name +
+      "\\nAlbum: " + (t.album?.title || "Unknown") +
+      "\\nDuration: " + Math.floor((t.duration || 0) / 60) + ":" + String((t.duration || 0) % 60).padStart(2, "0") +
+      (t.preview ? "\\n30-second preview: " + t.preview : "") +
+      (t.link ? "\\nDeezer: " + t.link : "")
+    );
+    return send("◈ NEXUS SONG SEARCH\\n\\n" + lines.join("\\n\\n"));
+  }
+
   if (cmd === "weather") {
     if (!args) return need("weather <city>");
     const geo = await fetchJson("https://geocoding-api.open-meteo.com/v1/search?name=" + encode(args) + "&count=1&language=en&format=json");
@@ -202,7 +230,7 @@ async function runExtraCommand(sock, jid, cmd, rawArgs, ctx = {}) {
 }
 
 const EXTRA_COMMANDS = [
-  "weather","translate","anime","waifu","github","define","dictionary","joke","fact","trivia","currency","qr",
+  "weather","translate","anime","waifu","song","lyrics","github","define","dictionary","joke","fact","trivia","currency","qr",
   "country","pokemon","advice","goodnight","goodmorning","eightball","compliment","reverse","url","news"
 ];
 
