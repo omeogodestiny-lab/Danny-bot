@@ -240,7 +240,7 @@ async function startWhatsApp() {
 
           // Ignore messages sent by this account to other people, but allow
           // commands in the account's own "Message yourself" chat.
-          if (msg.key.fromMe && !isSelfChat) continue;
+          if (msg.key.fromMe && !isSelfChat && !jid.endsWith("@g.us")) continue;
 
           // Append events may include old chat history; don't replay old commands.
           const messageTime = Number(msg.messageTimestamp || 0);
