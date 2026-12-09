@@ -29,12 +29,22 @@ async function runExtraCommand(sock, jid, cmd, rawArgs, ctx = {}) {
     const tracks = (data.data || []).filter(t => t.title && t.artist?.name);
     if (!tracks.length) return send("No matching songs found. Try adding the artist name.");
     if (cmd === "lyrics") {
-      const t = tracks[0];
-      const geniusSearch = "https://genius.com/search?q=" + encode(t.title + " " + t.artist.name);
-      return send("◈ NEXUS LYRICS SEARCH\n" +
-        "Song: " + t.title + "\nArtist: " + t.artist.name + "\nAlbum: " + (t.album?.title || "Unknown") +
-        "\n\nOpen the licensed lyrics page: " + geniusSearch +
-        "\n\nDanny Bot links to the lyrics source instead of reproducing copyrighted lyrics.");
+      const lookup = await fetch("https://lrclib.net/api/search?q=" + encode(args), {
+        headers: { "User-Agent": "DannyBot/1.0 (WhatsApp music assistant; https://github.com/omeogodestiny-lab/danny-bot)" },
+        signal: AbortSignal.timeout(15000)
+      });
+      if (lookup.status === 429) throw new Error("LRCLIB is rate-limiting requests. Try again in a little while.");
+      if (!lookup.ok) throw new Error("LRCLIB lookup failed (HTTP " + lookup.status + ").");
+      const records = await lookup.json();
+      const record = Array.isArray(records) ? records.find(x => x.trackName && x.artistName && (x.plainLyrics || x.syncedLyrics)) : null;
+      if (!record) return send("No lyrics record found for that search. Try the exact song title and artist.");
+      const geniusSearch = "https://genius.com/search?q=" + encode(record.trackName + " " + record.artistName);
+      return send("◈ NEXUS LYRICS LOOKUP\\n" +
+        "Song: " + record.trackName + "\\nArtist: " + record.artistName +
+        "\\nAlbum: " + (record.albumName || "Unknown") +
+        "\\nLyrics record: found on LRCLIB" +
+        "\\n\\nOpen the lyrics page: " + geniusSearch +
+        "\\n\\nDanny Bot finds the matching track but links to the lyrics provider rather than reproducing full copyrighted lyrics.");
     }
     const lines = tracks.map((t, i) =>
       (i + 1) + ". " + t.title + " — " + t.artist.name +
