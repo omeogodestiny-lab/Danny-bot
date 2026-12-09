@@ -5,6 +5,7 @@ const path = require("path");
 const fs = require("fs");
 const pino = require("pino");
 const QRCode = require("qrcode");
+const { runExtraCommand, EXTRA_COMMANDS } = require("./extra-commands");
 const {
   default: makeWASocket,
   useMultiFileAuthState,
@@ -460,7 +461,7 @@ const handledMessages = new Set();
           const commandParts = text.slice(PREFIX.length).trim().split(/\s+/);
           const cmd = (commandParts.shift() || "").toLowerCase();
           const rawArgs = commandParts.join(" ");
-          const supported = ["ping", "menu", "help", "ai", "download", "usage", "blur", "pixelate", "grayscale", "circle", "upscale", "meme", "ascii", "colors", "removebg", "welcome", "goodbye", "rank", "quote", "wanted", "jail", "ytcard"];
+          const supported = ["ping", "menu", "help", "ai", "download", "usage", "blur", "pixelate", "grayscale", "circle", "upscale", "meme", "ascii", "colors", "removebg", "welcome", "goodbye", "rank", "quote", "wanted", "jail", "ytcard", ...EXTRA_COMMANDS];
           if (!supported.includes(cmd)) continue;
 
           if (messageId) {
@@ -473,20 +474,21 @@ const handledMessages = new Set();
             console.log("Danny Bot replied to .ping");
           } else if (cmd === "menu" || cmd === "help") {
             await sock.sendMessage(jid, { text:
-              "🤖 *" + BOT_NAME + " — KnightBot API*\n\n" +
+              "🤖 *" + BOT_NAME + " — Free APIs + Groq*\n\n" +
               PREFIX + "ping - Check bot status\n" + PREFIX + "ai <message> - AI chat\n" + PREFIX + "download <url> [mp3|mp4] - Download media\n" + PREFIX + "usage - API usage\n\n" +
               "*Image effects*\n" + PREFIX + "blur <url> [level]\n" + PREFIX + "pixelate <url> [size]\n" + PREFIX + "grayscale <url>\n" + PREFIX + "circle <url> [size]\n" + PREFIX + "upscale <url> [2-4]\n" + PREFIX + "meme <url>|<top>|<bottom>\n" + PREFIX + "ascii <url> [width]\n" + PREFIX + "colors <url> [count]\n" + PREFIX + "removebg <url>\n\n" +
               "*Cards*\n" + PREFIX + "welcome <name>|<group>|<photo-url>|<count>|<theme>\n" + PREFIX + "goodbye <name>|<group>|<photo-url>|<count>|<theme>\n" + PREFIX + "rank <name>|<group>|<photo-url>|<xp>|<needed>\n" + PREFIX + "quote\n" + PREFIX + "wanted <photo-url>|<crime>|<reward>\n" + PREFIX + "jail <photo-url>|<crime>|<sentence>|<cell>|<number>\n" + PREFIX + "ytcard <youtube-url>\n\n" +
-              "Use public image URLs for image and card commands. AI chat uses Groq (GROQ_API_KEY); other API tools use the KnightBot key in Railway variables."
+              "Free tools: weather, translate, anime, github, define, joke, fact, trivia, currency, qr, country, pokemon, advice, news, 8ball, compliment, reverse and url. AI uses Groq. Some legacy image/media commands still need their existing provider while they are being replaced."
             });
             console.log("Danny Bot replied to menu/help command");
           } else {
             try {
-              const handled = await runKnightCommand(sock, jid, cmd, rawArgs);
+              let handled = await runKnightCommand(sock, jid, cmd, rawArgs);
+              if (!handled) handled = await runExtraCommand(sock, jid, cmd, rawArgs);
               if (!handled) await sock.sendMessage(jid, { text: "That command isn't available. Send " + PREFIX + "menu to see commands." });
             } catch (apiError) {
-              console.error("KnightBot command failed:", apiError.message || String(apiError));
-              await sock.sendMessage(jid, { text: "KnightBot error: " + (apiError.message || "request failed") });
+              console.error("Danny Bot command failed:", apiError.message || String(apiError));
+              await sock.sendMessage(jid, { text: "Command error: " + (apiError.message || "request failed") });
             }
           }
         } catch (err) {
