@@ -181,7 +181,7 @@ async function startWhatsApp() {
           console.log(`WhatsApp message received: fromMe=${Boolean(msg.key.fromMe)}, selfChat=${isSelfChat}, textCommand=${text.startsWith(PREFIX)}`);
           if (!text.startsWith(PREFIX)) continue;
 
-          const [command] = text.slice(PREFIX.length).trim().split(/\\s+/);
+          const [command] = text.slice(PREFIX.length).trim().split(/\s+/);
           const cmd = (command || "").toLowerCase();
           if (!["ping", "menu", "help"].includes(cmd)) continue;
 
@@ -195,8 +195,8 @@ async function startWhatsApp() {
             console.log("Danny Bot replied to .ping");
           } else {
             await sock.sendMessage(jid, { text:
-              `🤖 *${BOT_NAME}*\\n\\n` +
-              `${PREFIX}menu - Show commands\\n${PREFIX}ping - Check bot status\\n${PREFIX}help - Help\\n\\n` +
+              `🤖 *${BOT_NAME}*\n\n` +
+              `${PREFIX}menu - Show commands\n${PREFIX}ping - Check bot status\n${PREFIX}help - Help\n\n` +
               "More features will be added as API routes are integrated."
             });
             console.log("Danny Bot replied to menu/help command");
