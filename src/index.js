@@ -221,7 +221,22 @@ async function startWhatsApp() {
           const chatJids = [jid, msg.key.remoteJidAlt]
             .filter(Boolean)
             .map(normalizeJid);
-          const isSelfChat = chatJids.some((chatJid) => ownJids.has(chatJid));
+          let mappedPhoneJid = null;
+          if (jid.endsWith("@lid")) {
+            try {
+              mappedPhoneJid = await sock.signalRepository?.lidMapping?.getPNForLID?.(normalizeJid(jid));
+            } catch (mappingError) {
+              console.log("WhatsApp LID mapping lookup unavailable:", mappingError.message || String(mappingError));
+            }
+          }
+          const isSelfChat =
+            chatJids.some((chatJid) => ownJids.has(chatJid)) ||
+            Boolean(mappedPhoneJid && ownJids.has(normalizeJid(mappedPhoneJid)));
+          console.log("WhatsApp self-chat routing: " + JSON.stringify({
+            lidMappingAvailable: Boolean(sock.signalRepository?.lidMapping?.getPNForLID),
+            lidMappedToOwnAccount: Boolean(mappedPhoneJid && ownJids.has(normalizeJid(mappedPhoneJid))),
+            isSelfChat
+          }));
 
           // Ignore messages sent by this account to other people, but allow
           // commands in the account's own "Message yourself" chat.
