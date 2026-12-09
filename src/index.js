@@ -60,7 +60,7 @@ function nexusMenu() {
     "┣━━〔 GROUP ADMIN 〕━━━━━━━━━",
     line("kick @member"), line("promote @member"), line("demote @member"),
     line("mute / unmute"), line("tagall [message]"), line("hidetag [message]"),
-    line("admins"), line("groupinfo"), line("link / revoke"),
+    line("admins"), line("groupinfo"), line("online", "Members currently reported online"), line("link / revoke"),
     "┃",
     "┣━━〔 MEDIA 〕━━━━━━━━━━━━━━",
     line("download <url> [mp3|mp4]"),
@@ -120,6 +120,7 @@ function nexusMenu() {
 }
 
 let sock;
+const groupPresence = new Map();
 let connectionState = "disconnected";
 let latestQR = "";
 let pairingCode = "";
@@ -249,6 +250,16 @@ async function startWhatsApp() {
     });
 
     sock.ev.on("creds.update", saveCreds);
+    sock.ev.on("presence.update", ({ id, presences }) => {
+      if (!id || !id.endsWith("@g.us") || !presences) return;
+      let cache = groupPresence.get(id);
+      if (!cache) { cache = new Map(); groupPresence.set(id, cache); }
+      for (const [participant, presence] of Object.entries(presences)) {
+        const state = presence?.lastKnownPresence || "unavailable";
+        if (state === "available") cache.set(participant, { state, at: Date.now() });
+        else cache.delete(participant);
+      }
+    });
     sock.ev.on("connection.update", async (update) => {
       const { connection, lastDisconnect, qr } = update;
       if (qr) { latestQR = qr; pairingCode = ""; console.log("WhatsApp pairing QR is ready."); }
@@ -508,10 +519,24 @@ async function runKnightCommand(sock, jid, cmd, rawArgs) {
 const GROUP_ADMIN_COMMANDS = ["kick","promote","demote","mute","unmute","tagall","hidetag","admins","groupinfo","link","revoke"];
 
 async function runGroupAdminCommand(sock, msg, jid, cmd, rawArgs, content) {
-  if (!jid.endsWith("@g.us") || !GROUP_ADMIN_COMMANDS.includes(cmd)) return false;
+  if (!jid.endsWith("@g.us") || (!GROUP_ADMIN_COMMANDS.includes(cmd) && cmd !== "online")) return false;
   const send = (text, mentions) => sock.sendMessage(jid, { text, ...(mentions?.length ? { mentions } : {}) });
   const metadata = await sock.groupMetadata(jid);
   const participants = metadata.participants || [];
+  if (cmd === "online") {
+    const now = Date.now();
+    const seen = groupPresence.get(jid) || new Map();
+    const online = participants.filter(p => {
+      const entry = seen.get(p.id) || seen.get(p.phoneNumber);
+      return entry?.state === "available" && now - entry.at < 90000;
+    });
+    const names = online.map((p, i) => (i + 1) + ". @" + String(p.id || p.phoneNumber).split("@")[0]);
+    await sock.sendMessage(jid, {
+      text: "◈ N E X U S  /  ONLINE\n" + (names.length ? names.join("\n") : "No members are currently reported online to Danny.\n\nWhatsApp only shares presence when available under each person's privacy settings; this list may be incomplete."),
+      ...(online.length ? { mentions: online.map(p => p.id) } : {})
+    });
+    return true;
+  }
   const norm = (v) => String(v || "").replace(/:\d+@/, "@").toLowerCase();
   const sender = msg.key.participant || msg.key.participantAlt || msg.key.remoteJidAlt || "";
   const caller = participants.find(p => norm(p.id) === norm(sender) || norm(p.phoneNumber) === norm(sender));
@@ -656,7 +681,7 @@ const handledMessages = new Set();
           const commandParts = text.slice(PREFIX.length).trim().split(/\s+/);
           const cmd = (commandParts.shift() || "").toLowerCase();
           const rawArgs = commandParts.join(" ");
-          const supported = ["ping", "menu", "help", "ai", "vv", "download", "yt", "tt", "ig", "usage", "blur", "pixelate", "grayscale", "circle", "upscale", "meme", "ascii", "colors", "removebg", "welcome", "goodbye", "rank", "quote", "wanted", "jail", "ytcard", ...GROUP_ADMIN_COMMANDS, ...EXTRA_COMMANDS];
+          const supported = ["ping", "menu", "help", "ai", "vv", "download", "yt", "tt", "ig", "usage", "blur", "pixelate", "grayscale", "circle", "upscale", "meme", "ascii", "colors", "removebg", "welcome", "goodbye", "rank", "quote", "wanted", "jail", "ytcard", ...GROUP_ADMIN_COMMANDS, "online", ...EXTRA_COMMANDS];
           if (!supported.includes(cmd)) continue;
 
           if (messageId) {
