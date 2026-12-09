@@ -84,12 +84,12 @@ function nexusMenu() {
     "┃  " + PREFIX + "qr <text>      ·  " + PREFIX + "country <name>",
     "┃  " + PREFIX + "pokemon <name> ·  " + PREFIX + "news",
     "┃  " + PREFIX + "joke · " + PREFIX + "fact · " + PREFIX + "trivia · " + PREFIX + "advice",
-    "┃  " + PREFIX + "8ball · " + PREFIX + "compliment · " + PREFIX + "reverse · " + PREFIX + "url",
+    "┃  " + PREFIX + "eightball · " + PREFIX + "compliment · " + PREFIX + "reverse · " + PREFIX + "url",
     "┃  " + PREFIX + "goodmorning · " + PREFIX + "goodnight",
     "┃",
     "╰━━〔 D A N N Y  N E X U S 〕━━╯",
     "      ◇ Powered by Danny Bot ◇"
-  ].join("\\n");
+  ].join("\n");
 }
 
 let sock;
