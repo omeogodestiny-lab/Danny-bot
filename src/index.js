@@ -374,9 +374,11 @@ const handledMessages = new Set();
             isSelfChat
           }));
 
-          // Ignore messages sent by this account to other people, but allow
-          // commands in the account's own "Message yourself" chat.
-          if (msg.key.fromMe && !isSelfChat && !jid.endsWith("@g.us")) continue;
+          // Ignore ordinary messages sent to other people. WhatsApp can route
+          // the account's own private self-chat through a LID that Baileys cannot
+          // map back to the phone JID; allow command-prefixed messages in that
+          // private LID path as a fallback. Group commands remain supported.
+          if (msg.key.fromMe && !isSelfChat && !jid.endsWith("@g.us") && !jid.endsWith("@lid")) continue;
 
           // Append events may include old chat history; don't replay old commands.
           const messageTime = Number(msg.messageTimestamp || 0);
@@ -392,7 +394,11 @@ const handledMessages = new Set();
           const text = content?.conversation ||
             content?.extendedTextMessage?.text ||
             content?.imageMessage?.caption ||
-            content?.videoMessage?.caption || "";
+            content?.videoMessage?.caption ||
+            content?.documentMessage?.caption ||
+            content?.buttonsResponseMessage?.selectedButtonId ||
+            content?.listResponseMessage?.singleSelectReply?.selectedRowId ||
+            content?.templateButtonReplyMessage?.selectedId || "";
           console.log(`WhatsApp message received: fromMe=${Boolean(msg.key.fromMe)}, selfChat=${isSelfChat}, textCommand=${text.startsWith(PREFIX)}`);
           if (!text.startsWith(PREFIX)) continue;
 
