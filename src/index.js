@@ -8,8 +8,7 @@ const QRCode = require("qrcode");
 const {
   default: makeWASocket,
   useMultiFileAuthState,
-  DisconnectReason,
-  fetchLatestBaileysVersion
+  DisconnectReason
 } = require("@whiskeysockets/baileys");
 
 const app = express();
@@ -130,12 +129,12 @@ async function startWhatsApp() {
   if (starting) return;
   starting = true;
   try {
+    console.log("Starting WhatsApp client; auth directory: " + AUTH_DIR);
     fs.mkdirSync(AUTH_DIR, { recursive: true });
     const { state, saveCreds } = await useMultiFileAuthState(AUTH_DIR);
-    let version;
-    try { ({ version } = await fetchLatestBaileysVersion()); } catch {}
+    console.log("WhatsApp auth state loaded; creating socket.");
+    // Use Baileys bundled compatible version; avoid a boot-time network fetch.
     sock = makeWASocket({
-      ...(version ? { version } : {}),
       auth: state,
       logger: pino({ level: "silent" }),
       browser: [BOT_NAME, "Chrome", "1.0.0"],
@@ -146,7 +145,8 @@ async function startWhatsApp() {
     sock.ev.on("creds.update", saveCreds);
     sock.ev.on("connection.update", async (update) => {
       const { connection, lastDisconnect, qr } = update;
-      if (qr) { latestQR = qr; pairingCode = ""; }
+      if (qr) { latestQR = qr; pairingCode = ""; console.log("WhatsApp pairing QR is ready."); }
+      if (connection) console.log("WhatsApp connection state: " + connection);
       if (connection === "open") {
         connectionState = "connected";
         latestQR = "";
@@ -159,6 +159,7 @@ async function startWhatsApp() {
         connectionState = "disconnected";
         const statusCode = lastDisconnect?.error?.output?.statusCode;
         lastError = lastDisconnect?.error?.message || "Connection closed";
+        console.error("WhatsApp connection closed (status " + (statusCode ?? "unknown") + "): " + lastError);
         if (statusCode !== DisconnectReason.loggedOut) {
           setTimeout(() => { starting = false; startWhatsApp(); }, 5000);
         } else {
