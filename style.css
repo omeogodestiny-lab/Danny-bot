@@ -1,0 +1,14 @@
+:root{color-scheme:dark;font-family:Inter,system-ui,Arial,sans-serif;background:#090b10;color:#edf0f7}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 20% 0%,#182039 0,#090b10 42%);min-height:100vh}
+.wrap{width:min(760px,92%);margin:38px auto}header{display:flex;align-items:center;gap:14px;margin-bottom:26px}
+.logo{width:48px;height:48px;border-radius:15px;background:#7667ff;display:grid;place-items:center;font-size:25px;font-weight:800}
+h1,h2,p{margin-top:0}h1{font-size:23px;margin-bottom:3px}header p,.muted,footer{color:#929bb0}header p{margin:0;font-size:13px}
+.pill{margin-left:auto;background:#20283a;border:1px solid #34405b;border-radius:30px;padding:7px 12px;font-size:12px;text-transform:capitalize}
+.card{background:#121722;border:1px solid #252e40;border-radius:18px;padding:22px;margin:16px 0;box-shadow:0 12px 35px #0003}
+h2{font-size:17px;margin-bottom:8px}.muted{font-size:13px;line-height:1.55}
+button{border:0;border-radius:10px;padding:11px 15px;background:#7667ff;color:white;font-weight:650;cursor:pointer;margin:6px 6px 6px 0}
+button:disabled{opacity:.5}.secondary,.tabs button{background:#242d40}.tabs{display:flex;gap:8px;margin:18px 0}.tabs button.active{background:#7667ff}
+input{display:block;width:100%;padding:13px;border:1px solid #34405b;border-radius:10px;background:#0b101a;color:white;margin:8px 0 12px}
+label{font-size:13px;color:#c5ccda}.qr{min-height:190px;display:grid;place-items:center;text-align:center;color:#929bb0;background:#0b101a;border:1px dashed #34405b;border-radius:14px;padding:16px;margin:12px 0;font-size:13px}
+.qr img{width:min(260px,100%);background:white;padding:10px;border-radius:8px}.code{font-size:26px;letter-spacing:5px;font-weight:800;margin:18px 0;color:#b9b1ff}
+code{display:inline-block;background:#080d16;padding:10px 12px;border-radius:8px;color:#b9b1ff}footer{text-align:center;font-size:12px;padding:15px}

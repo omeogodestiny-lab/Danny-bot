@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Danny Bot Dashboard</title><link rel="stylesheet" href="/dashboard/style.css">
+</head>
+<body>
+<main class="wrap">
+  <header><div class="logo">D</div><div><h1>Danny Bot</h1><p>WhatsApp control panel</p></div><span id="state" class="pill">Loading…</span></header>
+  <section class="card">
+    <h2>Connection</h2><p class="muted">Connect WhatsApp using a QR code or phone-number pairing code.</p>
+    <div class="tabs"><button class="active" data-tab="qr">QR code</button><button data-tab="phone">Pair with phone</button></div>
+    <div id="qrPanel"><button id="refreshQR">Show / refresh QR</button><div id="qr" class="qr">QR will appear here when WhatsApp requests it.</div><p class="muted">On your phone: WhatsApp → Linked devices → Link a device.</p></div>
+    <div id="phonePanel" hidden><label for="phone">WhatsApp number with country code</label><input id="phone" placeholder="31612345678" inputmode="numeric"><button id="pair">Generate pairing code</button><div id="code" class="code"></div><p class="muted">Enter the displayed code in WhatsApp → Linked devices → Link with phone number.</p></div>
+  </section>
+  <section class="card"><h2>Bot status</h2><p id="details" class="muted">Checking connection…</p><button class="secondary" id="refreshStatus">Refresh status</button></section>
+  <section class="card"><h2>API gateway</h2><p class="muted">KnightBot-compatible routes are forwarded through this server. Example:</p><code>/api/ai/chat?q=hello</code><p class="muted">The API key stays on the server in Railway variables.</p></section>
+  <footer>Danny Bot · Keep your dashboard password private.</footer>
+</main>
+<script>
+const $=s=>document.querySelector(s);
+document.querySelectorAll("[data-tab]").forEach(b=>b.onclick=()=>{
+ document.querySelectorAll("[data-tab]").forEach(x=>x.classList.toggle("active",x===b));
+ $("#qrPanel").hidden=b.dataset.tab!=="qr"; $("#phonePanel").hidden=b.dataset.tab!=="phone";
+});
+async function status(){try{const r=await fetch("/status");const d=await r.json();$("#state").textContent=d.connection;$("#details").textContent=`Connection: ${d.connection}${d.lastError?" · "+d.lastError:""}`;}catch{$("#state").textContent="Unavailable";}}
+async function qr(){const el=$("#qr");el.textContent="Loading QR…";try{const r=await fetch("/pairing/qr");const d=await r.json();if(!r.ok)throw Error(d.error);el.innerHTML=`<img alt="WhatsApp pairing QR code" src="${d.qr}">`;}catch(e){el.textContent=e.message;}}
+$("#refreshQR").onclick=qr;$("#refreshStatus").onclick=status;
+$("#pair").onclick=async()=>{const btn=$("#pair");btn.disabled=true;$("#code").textContent="Generating…";try{const r=await fetch("/pairing/phone",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({phone:$("#phone").value})});const d=await r.json();if(!r.ok)throw Error(d.error);$("#code").textContent=d.code;}catch(e){$("#code").textContent=e.message;}finally{btn.disabled=false;}};
+status();setInterval(status,8000);
+</script>
+</body></html>
