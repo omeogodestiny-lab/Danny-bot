@@ -185,7 +185,143 @@ async function startWhatsApp() {
       }
     });
 
-    const handledMessages = new Set();
+    
+async function knightRequest(endpoint, params = {}, timeout = 60000) {
+  if (!API_KEY) throw new Error("KnightBot API key is not configured in Railway.");
+  const url = new URL(API_BASE + endpoint);
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined && value !== null && String(value).length) url.searchParams.set(key, String(value));
+  }
+  url.searchParams.set("apikey", API_KEY);
+  const response = await fetch(url, {
+    method: "GET",
+    headers: { "X-API-Key": API_KEY },
+    signal: AbortSignal.timeout(timeout)
+  });
+  const contentType = response.headers.get("content-type") || "";
+  if (!response.ok) {
+    const detail = contentType.includes("json") ? await response.json().catch(() => ({})) : await response.text().catch(() => "");
+    throw new Error(detail.error || detail.message || ("KnightBot returned HTTP " + response.status));
+  }
+  if (contentType.includes("application/json")) return { json: await response.json(), contentType };
+  return { buffer: Buffer.from(await response.arrayBuffer()), contentType };
+}
+
+function knightResultText(value) {
+  const result = value?.result ?? value;
+  if (typeof result === "string") return result;
+  if (result?.reply || result?.response || result?.text || result?.message) {
+    return String(result.reply || result.response || result.text || result.message);
+  }
+  return JSON.stringify(result, null, 2).slice(0, 3500);
+}
+
+async function runKnightCommand(sock, jid, cmd, rawArgs) {
+  const failUsage = (usage) => sock.sendMessage(jid, { text: "Usage: " + PREFIX + usage });
+  const args = rawArgs.trim();
+  const splitPipe = (s) => s.split("|").map(x => x.trim());
+  const getUrl = (s) => {
+    const match = s.match(/https?:\/\/\S+/i);
+    if (!match) throw new Error("Include a publicly accessible http(s) URL.");
+    return match[0].replace(/[),]+$/, "");
+  };
+  const sendImage = async (endpoint, params, timeout) => {
+    const out = await knightRequest(endpoint, params, timeout);
+    if (out.buffer) return sock.sendMessage(jid, { image: out.buffer, caption: "✨ KnightBot result" });
+    const download = out.json?.result?.download || out.json?.result?.url || out.json?.download;
+    if (download) {
+      const fileUrl = new URL(download, API_BASE).toString();
+      const file = await fetch(fileUrl, { headers: API_KEY ? { "X-API-Key": API_KEY } : {}, signal: AbortSignal.timeout(timeout || 60000) });
+      if (!file.ok) throw new Error("Could not retrieve the generated image.");
+      return sock.sendMessage(jid, { image: Buffer.from(await file.arrayBuffer()), caption: "✨ KnightBot result" });
+    }
+    return sock.sendMessage(jid, { text: knightResultText(out.json) });
+  };
+  if (cmd === "ai") {
+    if (!args) return failUsage("ai <message>");
+    const out = await knightRequest("/api/ai/chat", { q: args });
+    return sock.sendMessage(jid, { text: knightResultText(out.json) });
+  }
+  if (cmd === "usage") {
+    const out = await knightRequest("/api/usage");
+    return sock.sendMessage(jid, { text: knightResultText(out.json) });
+  }
+  if (cmd === "download") {
+    const url = getUrl(args);
+    const type = (args.match(/\b(mp3|mp4)\b/i) || [,"mp4"])[1].toLowerCase();
+    const out = await knightRequest("/api/download", { url, type }, 60000);
+    const download = out.json?.result?.download || out.json?.result?.url || out.json?.download;
+    if (!download) return sock.sendMessage(jid, { text: knightResultText(out.json) });
+    const fileUrl = new URL(download, API_BASE).toString();
+    const file = await fetch(fileUrl, { headers: API_KEY ? { "X-API-Key": API_KEY } : {}, signal: AbortSignal.timeout(60000) });
+    if (!file.ok) throw new Error("The download file could not be retrieved.");
+    const buffer = Buffer.from(await file.arrayBuffer());
+    if (type === "mp3") return sock.sendMessage(jid, { audio: buffer, mimetype: "audio/mpeg", fileName: "download.mp3" });
+    return sock.sendMessage(jid, { video: buffer, mimetype: file.headers.get("content-type") || "video/mp4", caption: "Downloaded by Danny Bot" });
+  }
+  const imageEffects = {
+    blur: "/api/img/blur", pixelate: "/api/img/pixelate", grayscale: "/api/img/grayscale",
+    circle: "/api/img/circle", upscale: "/api/img/upscale", meme: "/api/img/meme",
+    ascii: "/api/img/ascii", colors: "/api/img/colors", removebg: "/api/img/removebg"
+  };
+  if (imageEffects[cmd]) {
+    const url = getUrl(args);
+    const params = { url };
+    if (cmd === "blur") {
+      const n = args.match(/\b(?:level\s*)?(\d{1,3})\b/i);
+      if (n) params.level = Math.max(1, Math.min(100, Number(n[1])));
+    } else if (cmd === "pixelate") {
+      const n = args.match(/\b(?:size\s*)?(\d{1,3})\b/i);
+      if (n) params.size = Math.max(2, Math.min(100, Number(n[1])));
+    } else if (cmd === "circle") {
+      const n = args.match(/\b(?:size\s*)?(\d{2,4})\b/i);
+      if (n) params.size = Math.max(64, Math.min(2048, Number(n[1])));
+    } else if (cmd === "upscale") {
+      const n = args.match(/\b(?:scale\s*)?([2-4])\b/i);
+      if (n) params.scale = Number(n[1]);
+    } else if (cmd === "meme") {
+      const pieces = splitPipe(args);
+      if (pieces.length > 1) { params.top = pieces[1] || ""; params.bottom = pieces[2] || ""; }
+    } else if (cmd === "ascii") {
+      const n = args.match(/\b(?:width\s*)?(\d{2,3})\b/i);
+      if (n) params.width = Math.max(20, Math.min(160, Number(n[1])));
+      const out = await knightRequest(imageEffects[cmd], params);
+      return sock.sendMessage(jid, { text: knightResultText(out.json) });
+    } else if (cmd === "colors") {
+      const n = args.match(/\b(?:count\s*)?(\d{1,2})\b/i);
+      if (n) params.count = Math.max(2, Math.min(12, Number(n[1])));
+      const out = await knightRequest(imageEffects[cmd], params);
+      return sock.sendMessage(jid, { text: knightResultText(out.json) });
+    }
+    return sendImage(imageEffects[cmd], params, cmd === "removebg" ? 120000 : 60000);
+  }
+  const cardRoutes = ["welcome", "goodbye", "rank", "quote", "wanted", "jail"];
+  if (cardRoutes.includes(cmd)) {
+    const fields = splitPipe(args);
+    const params = {};
+    if (cmd === "welcome" || cmd === "goodbye") {
+      if (fields.length < 4) return failUsage(cmd + " <name>|<group>|<public-photo-url>|<member-count>|<theme>");
+      Object.assign(params, { name: fields[0], group: fields[1], pic: fields[2], count: fields[3], theme: fields[4] || "aurora" });
+    } else if (cmd === "rank") {
+      if (fields.length < 5) return failUsage("rank <name>|<group>|<public-photo-url>|<xp>|<needed>");
+      Object.assign(params, { name: fields[0], group: fields[1], pic: fields[2], xp: fields[3], needed: fields[4] });
+    } else if (cmd === "wanted") {
+      if (fields.length < 3) return failUsage("wanted <public-photo-url>|<crime>|<reward>");
+      Object.assign(params, { photo: fields[0], crime: fields[1], reward: fields[2] });
+    } else if (cmd === "jail") {
+      if (fields.length < 5) return failUsage("jail <public-photo-url>|<crime>|<sentence>|<cell>|<number>");
+      Object.assign(params, { photo: fields[0], crime: fields[1], sentence: fields[2], cell: fields[3], number: fields[4] });
+    }
+    return sendImage("/api/card/" + cmd, params);
+  }
+  if (cmd === "ytcard") {
+    const url = getUrl(args);
+    return sendImage("/api/yt/card", { url });
+  }
+  return false;
+}
+
+const handledMessages = new Set();
     sock.ev.on("messages.upsert", async ({ messages, type }) => {
       console.log(`WhatsApp event: messages.upsert type=${type}, count=${messages?.length || 0}`);
       if (type !== "notify" && type !== "append") return;
@@ -260,9 +396,11 @@ async function startWhatsApp() {
           console.log(`WhatsApp message received: fromMe=${Boolean(msg.key.fromMe)}, selfChat=${isSelfChat}, textCommand=${text.startsWith(PREFIX)}`);
           if (!text.startsWith(PREFIX)) continue;
 
-          const [command] = text.slice(PREFIX.length).trim().split(/\s+/);
-          const cmd = (command || "").toLowerCase();
-          if (!["ping", "menu", "help"].includes(cmd)) continue;
+          const commandParts = text.slice(PREFIX.length).trim().split(/\s+/);
+          const cmd = (commandParts.shift() || "").toLowerCase();
+          const rawArgs = commandParts.join(" ");
+          const supported = ["ping", "menu", "help", "ai", "download", "usage", "blur", "pixelate", "grayscale", "circle", "upscale", "meme", "ascii", "colors", "removebg", "welcome", "goodbye", "rank", "quote", "wanted", "jail", "ytcard"];
+          if (!supported.includes(cmd)) continue;
 
           if (messageId) {
             handledMessages.add(messageId);
@@ -272,13 +410,23 @@ async function startWhatsApp() {
           if (cmd === "ping") {
             await sock.sendMessage(jid, { text: "Pong! 🏓 Danny Bot is online." });
             console.log("Danny Bot replied to .ping");
-          } else {
+          } else if (cmd === "menu" || cmd === "help") {
             await sock.sendMessage(jid, { text:
-              `🤖 *${BOT_NAME}*\n\n` +
-              `${PREFIX}menu - Show commands\n${PREFIX}ping - Check bot status\n${PREFIX}help - Help\n\n` +
-              "More features will be added as API routes are integrated."
+              \`🤖 *\${BOT_NAME} — KnightBot API*\\n\\n\` +
+              \`\${PREFIX}ping - Check bot status\\n\${PREFIX}ai <message> - AI chat\\n\${PREFIX}download <url> [mp3|mp4] - Download media\\n\${PREFIX}usage - API usage\\n\\n\` +
+              \`*Image effects*\\n\${PREFIX}blur <url> [level]\\n\${PREFIX}pixelate <url> [size]\\n\${PREFIX}grayscale <url>\\n\${PREFIX}circle <url> [size]\\n\${PREFIX}upscale <url> [2-4]\\n\${PREFIX}meme <url>|<top>|<bottom>\\n\${PREFIX}ascii <url> [width]\\n\${PREFIX}colors <url> [count]\\n\${PREFIX}removebg <url>\\n\\n\` +
+              \`*Cards*\\n\${PREFIX}welcome <name>|<group>|<photo-url>|<count>|<theme>\\n\${PREFIX}goodbye <name>|<group>|<photo-url>|<count>|<theme>\\n\${PREFIX}rank <name>|<group>|<photo-url>|<xp>|<needed>\\n\${PREFIX}quote\\n\${PREFIX}wanted <photo-url>|<crime>|<reward>\\n\${PREFIX}jail <photo-url>|<crime>|<sentence>|<cell>|<number>\\n\${PREFIX}ytcard <youtube-url>\\n\\n\` +
+              "Use public image URLs for image and card commands. API access requires the KnightBot key in Railway variables."
             });
             console.log("Danny Bot replied to menu/help command");
+          } else {
+            try {
+              const handled = await runKnightCommand(sock, jid, cmd, rawArgs);
+              if (!handled) await sock.sendMessage(jid, { text: "That command isn't available. Send " + PREFIX + "menu to see commands." });
+            } catch (apiError) {
+              console.error("KnightBot command failed:", apiError.message || String(apiError));
+              await sock.sendMessage(jid, { text: "KnightBot error: " + (apiError.message || "request failed") });
+            }
           }
         } catch (err) {
           console.error("WhatsApp command handler error:", err.message || err);
