@@ -146,9 +146,14 @@ async function startWhatsApp() {
     });
 
     sock.ev.on("messages.upsert", async ({ messages, type }) => {
-      if (type !== "notify") return;
+      // Normal incoming chats arrive as "notify". Messages sent by the linked
+      // account to its own "Message yourself" chat can arrive as "append".
+      if (type !== "notify" && type !== "append") return;
       for (const msg of messages) {
-        if (!msg.message) continue; // Allow commands sent from the linked phone too.
+        if (!msg.message) continue;
+        // Ignore unrelated appended history; accept the linked phone's own
+        // messages so its self-chat can be used to issue commands.
+        if (type === "append" && !msg.key.fromMe) continue;
         const jid = msg.key.remoteJid;
         if (!jid || jid === "status@broadcast") continue;
         const text = msg.message.conversation ||
