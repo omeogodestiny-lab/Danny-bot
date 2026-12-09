@@ -40,6 +40,58 @@ const API_KEY = process.env.KNIGHTBOT_API_KEY || "";
 const GROQ_API_KEY = process.env.GROQ_API_KEY || "";
 const GROQ_MODEL = process.env.GROQ_MODEL || "openai/gpt-oss-120b";
 
+function nexusMenu() {
+  return [
+    "╭━━━〔 ⚡ N E X U S  C O R E 〕━━━╮",
+    "┃",
+    "┃  ◈  " + BOT_NAME.toUpperCase(),
+    "┃  SYSTEM STATUS : ONLINE",
+    "┃  INTERFACE    : NEXUS v1.0",
+    "┃  PREFIX       : " + PREFIX,
+    "┃",
+    "┣━━〔 ◉ SYSTEM 〕━━━━━━━━━━━━",
+    "┃  " + PREFIX + "menu       ▸ Command centre",
+    "┃  " + PREFIX + "ping       ▸ Connection test",
+    "┃  " + PREFIX + "ai <text>  ▸ AI assistant",
+    "┃  " + PREFIX + "usage      ▸ API usage",
+    "┃",
+    "┣━━〔 ⇩ MEDIA 〕━━━━━━━━━━━━━",
+    "┃  " + PREFIX + "download <url> [mp3|mp4]",
+    "┃  " + PREFIX + "ytcard <YouTube URL>",
+    "┃",
+    "┣━━〔 ◈ IMAGE LAB 〕━━━━━━━━━",
+    "┃  " + PREFIX + "blur <url> [level]",
+    "┃  " + PREFIX + "pixelate <url> [size]",
+    "┃  " + PREFIX + "grayscale <url>",
+    "┃  " + PREFIX + "circle <url> [size]",
+    "┃  " + PREFIX + "upscale <url> [2-4]",
+    "┃  " + PREFIX + "meme <url>|<top>|<bottom>",
+    "┃  " + PREFIX + "ascii <url> [width]",
+    "┃  " + PREFIX + "colors <url> [count]",
+    "┃  " + PREFIX + "removebg <url>",
+    "┃",
+    "┣━━〔 ▣ CARD FORGE 〕━━━━━━━━",
+    "┃  " + PREFIX + "welcome / goodbye <name>|<group>|<photo>|<count>|<theme>",
+    "┃  " + PREFIX + "rank <name>|<group>|<photo>|<xp>|<needed>",
+    "┃  " + PREFIX + "quote",
+    "┃  " + PREFIX + "wanted <photo>|<crime>|<reward>",
+    "┃  " + PREFIX + "jail <photo>|<crime>|<sentence>|<cell>|<number>",
+    "┃",
+    "┣━━〔 ⌘ FREE API TOOLS 〕━━━━━",
+    "┃  " + PREFIX + "weather <city>  ·  " + PREFIX + "translate <lang>|<text>",
+    "┃  " + PREFIX + "anime <title>   ·  " + PREFIX + "github <user/repo>",
+    "┃  " + PREFIX + "define <word>  ·  " + PREFIX + "currency <amount> <from> <to>",
+    "┃  " + PREFIX + "qr <text>      ·  " + PREFIX + "country <name>",
+    "┃  " + PREFIX + "pokemon <name> ·  " + PREFIX + "news",
+    "┃  " + PREFIX + "joke · " + PREFIX + "fact · " + PREFIX + "trivia · " + PREFIX + "advice",
+    "┃  " + PREFIX + "8ball · " + PREFIX + "compliment · " + PREFIX + "reverse · " + PREFIX + "url",
+    "┃  " + PREFIX + "goodmorning · " + PREFIX + "goodnight",
+    "┃",
+    "╰━━〔 D A N N Y  N E X U S 〕━━╯",
+    "      ◇ Powered by Danny Bot ◇"
+  ].join("\\n");
+}
+
 let sock;
 let connectionState = "disconnected";
 let latestQR = "";
@@ -119,13 +171,7 @@ app.post("/owner/command", dashboardAuth, async (req, res) => {
     return res.json({ ok: true, command: commandText, reply: "Pong! 🏓 Danny Bot is online." });
   }
   if (cmd === "menu" || cmd === "help") {
-    return res.json({
-      ok: true,
-      command: commandText,
-      reply: `🤖 *${BOT_NAME}*\n\n` +
-        `${PREFIX}menu - Show commands\n${PREFIX}ping - Check bot status\n${PREFIX}help - Help\n\n` +
-        "More features will be added as API routes are integrated."
-    });
+    return res.json({ ok: true, command: commandText, reply: nexusMenu() });
   }
   return res.status(400).json({ error: `Unknown command. Try ${PREFIX}ping or ${PREFIX}menu.` });
 });
@@ -507,15 +553,9 @@ const handledMessages = new Set();
             await sock.sendMessage(jid, { text: "Pong! 🏓 Danny Bot is online." });
             console.log("Danny Bot replied to .ping");
           } else if (cmd === "menu" || cmd === "help") {
-            await sock.sendMessage(jid, { text:
-              "🤖 *" + BOT_NAME + " — Free APIs + Groq*\n\n" +
-              PREFIX + "ping - Check bot status\n" + PREFIX + "ai <message> - AI chat\n" + PREFIX + "download <url> [mp3|mp4] - Download media\n" + PREFIX + "usage - API usage\n\n" +
-              "*Image effects*\n" + PREFIX + "blur <url> [level]\n" + PREFIX + "pixelate <url> [size]\n" + PREFIX + "grayscale <url>\n" + PREFIX + "circle <url> [size]\n" + PREFIX + "upscale <url> [2-4]\n" + PREFIX + "meme <url>|<top>|<bottom>\n" + PREFIX + "ascii <url> [width]\n" + PREFIX + "colors <url> [count]\n" + PREFIX + "removebg <url>\n\n" +
-              "*Cards*\n" + PREFIX + "welcome <name>|<group>|<photo-url>|<count>|<theme>\n" + PREFIX + "goodbye <name>|<group>|<photo-url>|<count>|<theme>\n" + PREFIX + "rank <name>|<group>|<photo-url>|<xp>|<needed>\n" + PREFIX + "quote\n" + PREFIX + "wanted <photo-url>|<crime>|<reward>\n" + PREFIX + "jail <photo-url>|<crime>|<sentence>|<cell>|<number>\n" + PREFIX + "ytcard <youtube-url>\n\n" +
-              "*Free API tools*\n" + PREFIX + "weather <city>\n" + PREFIX + "translate <lang>|<text>\n" + PREFIX + "anime <title>\n" + PREFIX + "github <user or repo>\n" + PREFIX + "define <word>\n" + PREFIX + "joke / fact / advice / trivia\n" + PREFIX + "currency <amount> <FROM> <TO>\n" + PREFIX + "qr <text>\n" + PREFIX + "country <name>\n" + PREFIX + "pokemon <name>\n" + PREFIX + "news / 8ball / compliment / reverse / url\n\n" +
-        "AI uses Groq. Some legacy image/media commands still need their existing provider while they are being replaced."
-            });
-            console.log("Danny Bot replied to menu/help command");
+            await sock.sendMessage(jid, { text: nexusMenu() });
+            console.log("Danny Bot replied to NEXUS menu/help command");
+
           } else {
             try {
               let handled = await runKnightCommand(sock, jid, cmd, rawArgs);
