@@ -12,6 +12,20 @@ const {
   fetchLatestWaWebVersion
 } = require("@whiskeysockets/baileys");
 
+// Baileys v6 can surface a rejected internal message-retry request when WhatsApp
+// sends a retry for an undecryptable message. Treat only that known upstream
+// bad-request as recoverable so it cannot terminate the whole bot process.
+process.on("unhandledRejection", (reason) => {
+  const message = reason?.message || String(reason);
+  const stack = reason?.stack || "";
+  if (message === "bad-request" && stack.includes("sendRetryRequest")) {
+    console.warn("Ignored recoverable Baileys message-retry failure (bad-request); WhatsApp session remains connected.");
+    return;
+  }
+  console.error("Unhandled promise rejection:", reason);
+  setImmediate(() => { throw reason; });
+});
+
 const app = express();
 app.disable("x-powered-by");
 app.use(express.json({ limit: "1mb" }));
