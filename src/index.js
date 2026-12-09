@@ -60,7 +60,7 @@ function nexusMenu() {
     "┣━━〔 GROUP ADMIN 〕━━━━━━━━━",
     line("kick @member"), line("promote @member"), line("demote @member"),
     line("mute / unmute"), line("tagall [message]"), line("hidetag [message]"),
-    line("admins"), line("groupinfo"), line("online", "Members currently reported online"), line("link / revoke"),
+    line("admins"), line("groupinfo"), line("online", "All members + online/offline status"), line("link / revoke"),
     "┃",
     "┣━━〔 MEDIA 〕━━━━━━━━━━━━━━",
     line("download <url> [mp3|mp4]"),
@@ -530,8 +530,9 @@ async function runGroupAdminCommand(sock, msg, jid, cmd, rawArgs, content) {
   const metadata = await sock.groupMetadata(jid);
   const participants = metadata.participants || [];
   if (cmd === "online") {
-    // Subscribe to each group member's presence. WhatsApp emits presence updates
-    // per participant JID, not under the group JID.
+    // Request presence for every group participant. WhatsApp may limit which
+    // members' presence is shared, so unreported members are shown as offline/
+    // not currently reported rather than being silently omitted.
     const targets = participants.flatMap(p => [p.id, p.phoneNumber].filter(Boolean));
     await Promise.allSettled(targets.map(async target => {
       if (presenceSubscriptions.has(target)) return;
@@ -540,21 +541,38 @@ async function runGroupAdminCommand(sock, msg, jid, cmd, rawArgs, content) {
         await sock.presenceSubscribe(target);
       } catch (error) {
         presenceSubscriptions.delete(target);
-        console.warn("Presence subscription failed for a group member:", error?.message || String(error));
+        console.warn("Presence subscription failed:", error?.message || String(error));
       }
     }));
-    // Give WhatsApp a moment to deliver any presence updates after subscribing.
-    await new Promise(resolve => setTimeout(resolve, 1200));
+    await new Promise(resolve => setTimeout(resolve, 1800));
+
     const now = Date.now();
-    const online = participants.filter(p => {
+    const rows = participants.map((p, i) => {
       const entry = presenceCache.get(p.id) || presenceCache.get(p.phoneNumber);
-      return entry?.state === "available" && now - entry.at < 90000;
+      const isOnline = entry?.state === "available" && now - entry.at < 90000;
+      const mentionId = p.id || p.phoneNumber;
+      const label = "@" + String(mentionId || ("member-" + (i + 1))).split("@")[0];
+      return { p, mentionId, label, isOnline, index: i + 1 };
     });
-    const names = online.map((p, i) => (i + 1) + ". @" + String(p.id || p.phoneNumber).split("@")[0]);
-    await sock.sendMessage(jid, {
-      text: "◈ N E X U S  /  ONLINE\n" + (names.length ? names.join("\n") : "No members are currently reported online to Danny.\n\nDanny has requested presence updates, but WhatsApp may not share everyone's status. This list can be incomplete."),
-      ...(online.length ? { mentions: online.map(p => p.id) } : {})
-    });
+    const onlineCount = rows.filter(row => row.isOnline).length;
+    const lines = rows.map(row =>
+      String(row.index).padStart(2, "0") + ". " + row.label.padEnd(22, " ") +
+      (row.isOnline ? "🟢 Online" : "⚫ Offline")
+    );
+    const message = [
+      "╭━━〔 ◈ N E X U S / MEMBERS 〕━━╮",
+      "",
+      "Total Members : " + participants.length,
+      "🟢 Online      : " + onlineCount,
+      "⚫ Offline     : " + (participants.length - onlineCount),
+      "",
+      ...lines,
+      "",
+      "╰━━━━━━━━━━━━━━━━━━━━━━━━━━╯",
+      "Note: WhatsApp may not share every member's presence, so some statuses can be unreported."
+    ].join("\n");
+    const mentions = rows.map(row => row.mentionId).filter(Boolean);
+    await sock.sendMessage(jid, { text: message, ...(mentions.length ? { mentions } : {}) });
     return true;
   }
   const norm = (v) => String(v || "").replace(/:\d+@/, "@").toLowerCase();
