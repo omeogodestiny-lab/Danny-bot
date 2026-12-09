@@ -121,6 +121,8 @@ function nexusMenu() {
 
 let sock;
 const groupPresence = new Map();
+const presenceCache = new Map();
+const presenceSubscriptions = new Set();
 let connectionState = "disconnected";
 let latestQR = "";
 let pairingCode = "";
@@ -251,13 +253,17 @@ async function startWhatsApp() {
 
     sock.ev.on("creds.update", saveCreds);
     sock.ev.on("presence.update", ({ id, presences }) => {
-      if (!id || !id.endsWith("@g.us") || !presences) return;
-      let cache = groupPresence.get(id);
-      if (!cache) { cache = new Map(); groupPresence.set(id, cache); }
+      if (!id || !presences) return;
       for (const [participant, presence] of Object.entries(presences)) {
         const state = presence?.lastKnownPresence || "unavailable";
-        if (state === "available") cache.set(participant, { state, at: Date.now() });
-        else cache.delete(participant);
+        const at = Date.now();
+        if (state === "available") {
+          presenceCache.set(participant, { state, at });
+          presenceCache.set(id, { state, at });
+        } else {
+          presenceCache.delete(participant);
+          presenceCache.delete(id);
+        }
       }
     });
     sock.ev.on("connection.update", async (update) => {
@@ -524,15 +530,29 @@ async function runGroupAdminCommand(sock, msg, jid, cmd, rawArgs, content) {
   const metadata = await sock.groupMetadata(jid);
   const participants = metadata.participants || [];
   if (cmd === "online") {
+    // Subscribe to each group member's presence. WhatsApp emits presence updates
+    // per participant JID, not under the group JID.
+    const targets = participants.flatMap(p => [p.id, p.phoneNumber].filter(Boolean));
+    await Promise.allSettled(targets.map(async target => {
+      if (presenceSubscriptions.has(target)) return;
+      presenceSubscriptions.add(target);
+      try {
+        await sock.presenceSubscribe(target);
+      } catch (error) {
+        presenceSubscriptions.delete(target);
+        console.warn("Presence subscription failed for a group member:", error?.message || String(error));
+      }
+    }));
+    // Give WhatsApp a moment to deliver any presence updates after subscribing.
+    await new Promise(resolve => setTimeout(resolve, 1200));
     const now = Date.now();
-    const seen = groupPresence.get(jid) || new Map();
     const online = participants.filter(p => {
-      const entry = seen.get(p.id) || seen.get(p.phoneNumber);
+      const entry = presenceCache.get(p.id) || presenceCache.get(p.phoneNumber);
       return entry?.state === "available" && now - entry.at < 90000;
     });
     const names = online.map((p, i) => (i + 1) + ". @" + String(p.id || p.phoneNumber).split("@")[0]);
     await sock.sendMessage(jid, {
-      text: "◈ N E X U S  /  ONLINE\n" + (names.length ? names.join("\n") : "No members are currently reported online to Danny.\n\nWhatsApp only shares presence when available under each person's privacy settings; this list may be incomplete."),
+      text: "◈ N E X U S  /  ONLINE\n" + (names.length ? names.join("\n") : "No members are currently reported online to Danny.\n\nDanny has requested presence updates, but WhatsApp may not share everyone's status. This list can be incomplete."),
       ...(online.length ? { mentions: online.map(p => p.id) } : {})
     });
     return true;
