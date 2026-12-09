@@ -252,7 +252,7 @@ async function startWhatsApp() {
     });
 
     sock.ev.on("creds.update", saveCreds);
-    const normalizePresenceJid = (value) => String(value || "").replace(/:\\d+@/, "@").toLowerCase();
+    const normalizePresenceJid = (value) => String(value || "").replace(/:\d+@/, "@").toLowerCase();
     sock.ev.on("presence.update", ({ id, presences }) => {
       if (!presences) return;
       const entries = Object.entries(presences);
@@ -535,7 +535,7 @@ async function runGroupAdminCommand(sock, msg, jid, cmd, rawArgs, content) {
   const metadata = await sock.groupMetadata(jid);
   const participants = metadata.participants || [];
   if (cmd === "online") {
-    const normalize = (value) => String(value || "").replace(/:\\d+@/, "@").toLowerCase();
+    const normalize = (value) => String(value || "").replace(/:\d+@/, "@").toLowerCase();
     const targets = participants.flatMap(p => [p.id, p.phoneNumber].filter(Boolean));
     await Promise.allSettled(targets.map(async target => {
       const key = normalize(target);
