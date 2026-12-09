@@ -478,7 +478,8 @@ const handledMessages = new Set();
               PREFIX + "ping - Check bot status\n" + PREFIX + "ai <message> - AI chat\n" + PREFIX + "download <url> [mp3|mp4] - Download media\n" + PREFIX + "usage - API usage\n\n" +
               "*Image effects*\n" + PREFIX + "blur <url> [level]\n" + PREFIX + "pixelate <url> [size]\n" + PREFIX + "grayscale <url>\n" + PREFIX + "circle <url> [size]\n" + PREFIX + "upscale <url> [2-4]\n" + PREFIX + "meme <url>|<top>|<bottom>\n" + PREFIX + "ascii <url> [width]\n" + PREFIX + "colors <url> [count]\n" + PREFIX + "removebg <url>\n\n" +
               "*Cards*\n" + PREFIX + "welcome <name>|<group>|<photo-url>|<count>|<theme>\n" + PREFIX + "goodbye <name>|<group>|<photo-url>|<count>|<theme>\n" + PREFIX + "rank <name>|<group>|<photo-url>|<xp>|<needed>\n" + PREFIX + "quote\n" + PREFIX + "wanted <photo-url>|<crime>|<reward>\n" + PREFIX + "jail <photo-url>|<crime>|<sentence>|<cell>|<number>\n" + PREFIX + "ytcard <youtube-url>\n\n" +
-              "Free tools: weather, translate, anime, github, define, joke, fact, trivia, currency, qr, country, pokemon, advice, news, 8ball, compliment, reverse and url. AI uses Groq. Some legacy image/media commands still need their existing provider while they are being replaced."
+              "*Free API tools*\n" + PREFIX + "weather <city>\n" + PREFIX + "translate <lang>|<text>\n" + PREFIX + "anime <title>\n" + PREFIX + "github <user or repo>\n" + PREFIX + "define <word>\n" + PREFIX + "joke / fact / advice / trivia\n" + PREFIX + "currency <amount> <FROM> <TO>\n" + PREFIX + "qr <text>\n" + PREFIX + "country <name>\n" + PREFIX + "pokemon <name>\n" + PREFIX + "news / 8ball / compliment / reverse / url\n\n" +
+        "AI uses Groq. Some legacy image/media commands still need their existing provider while they are being replaced."
             });
             console.log("Danny Bot replied to menu/help command");
           } else {
