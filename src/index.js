@@ -57,6 +57,11 @@ function nexusMenu() {
     line("ai <text>", "AI assistant"),
     line("usage", "API usage"),
     "┃",
+    "┣━━〔 GROUP ADMIN 〕━━━━━━━━━",
+    line("kick @member"), line("promote @member"), line("demote @member"),
+    line("mute / unmute"), line("tagall [message]"), line("hidetag [message]"),
+    line("admins"), line("groupinfo"), line("link / revoke"),
+    "┃",
     "┣━━〔 MEDIA 〕━━━━━━━━━━━━━━",
     line("download <url> [mp3|mp4]"),
     line("yt <public YouTube URL>"),
@@ -499,6 +504,74 @@ async function runKnightCommand(sock, jid, cmd, rawArgs) {
   return false;
 }
 
+
+const GROUP_ADMIN_COMMANDS = ["kick","promote","demote","mute","unmute","tagall","hidetag","admins","groupinfo","link","revoke"];
+
+async function runGroupAdminCommand(sock, msg, jid, cmd, rawArgs, content) {
+  if (!jid.endsWith("@g.us") || !GROUP_ADMIN_COMMANDS.includes(cmd)) return false;
+  const send = (text, mentions) => sock.sendMessage(jid, { text, ...(mentions?.length ? { mentions } : {}) });
+  const metadata = await sock.groupMetadata(jid);
+  const participants = metadata.participants || [];
+  const norm = (v) => String(v || "").replace(/:\d+@/, "@").toLowerCase();
+  const sender = msg.key.participant || msg.key.participantAlt || msg.key.remoteJidAlt || "";
+  const caller = participants.find(p => norm(p.id) === norm(sender) || norm(p.phoneNumber) === norm(sender));
+  const callerIsAdmin = caller?.admin === "admin" || caller?.admin === "superadmin";
+  if (!callerIsAdmin) { await send("⛔ Only group admins can use this command."); return true; }
+  const botIds = [sock.user?.id, sock.user?.lid].filter(Boolean).map(norm);
+  const botParticipant = participants.find(p => botIds.includes(norm(p.id)) || botIds.includes(norm(p.phoneNumber)));
+  const botIsAdmin = botParticipant?.admin === "admin" || botParticipant?.admin === "superadmin";
+  const requireBotAdmin = async () => { if (!botIsAdmin) await send("⚠️ Danny Bot needs to be a group admin to do that."); return botIsAdmin; };
+  const ctx = content?.extendedTextMessage?.contextInfo || content?.imageMessage?.contextInfo || content?.videoMessage?.contextInfo || content?.documentMessage?.contextInfo || {};
+  const targets = [...new Set((ctx.mentionedJid || []).map(norm))];
+  const targetParticipant = (id) => participants.find(p => norm(p.id) === id || norm(p.phoneNumber) === id);
+  if (["kick","promote","demote"].includes(cmd)) {
+    if (!targets.length) { await send("Usage: ." + cmd + " @member"); return true; }
+    if (!(await requireBotAdmin())) return true;
+    const participant = targetParticipant(targets[0]);
+    if (!participant) { await send("I couldn't find that member. Mention them directly."); return true; }
+    if (botIds.includes(norm(participant.id))) { await send("I can't apply that action to myself."); return true; }
+    await sock.groupParticipantsUpdate(jid, [participant.id], cmd === "kick" ? "remove" : cmd);
+    await send(cmd === "kick" ? "Removed the mentioned member." : (cmd === "promote" ? "Member promoted to admin." : "Member demoted from admin."));
+    return true;
+  }
+  if (cmd === "mute" || cmd === "unmute") {
+    if (!(await requireBotAdmin())) return true;
+    await sock.groupSettingUpdate(jid, cmd === "mute" ? "announcement" : "not_announcement");
+    await send(cmd === "mute" ? "🔇 Group muted. Only admins can send messages." : "🔊 Group unmuted. All members can send messages.");
+    return true;
+  }
+  if (cmd === "tagall" || cmd === "hidetag") {
+    const ids = participants.map(p => p.id).filter(Boolean);
+    const body = rawArgs.trim();
+    const text = (cmd === "tagall" ? "📢 Attention everyone:" : "📢") + (body ? "\n" + body : "") +
+      (cmd === "tagall" ? "\n\n" + ids.map((id,i) => (i+1) + ". @" + id.split("@")[0]).join("\n") : "");
+    await send(text, ids);
+    return true;
+  }
+  if (cmd === "admins") {
+    const admins = participants.filter(p => p.admin === "admin" || p.admin === "superadmin");
+    await send("◈ GROUP ADMINS\n" + admins.map((p,i) => (i+1) + ". @" + p.id.split("@")[0]).join("\n"), admins.map(p => p.id));
+    return true;
+  }
+  if (cmd === "groupinfo") {
+    const admins = participants.filter(p => p.admin === "admin" || p.admin === "superadmin").length;
+    await send("◈ GROUP INFO\nName: " + metadata.subject + "\nMembers: " + participants.length + "\nAdmins: " + admins);
+    return true;
+  }
+  if (cmd === "link") {
+    const code = await sock.groupInviteCode(jid);
+    await send("🔗 Group invite link:\nhttps://chat.whatsapp.com/" + code);
+    return true;
+  }
+  if (cmd === "revoke") {
+    if (!(await requireBotAdmin())) return true;
+    const code = await sock.groupRevokeInvite(jid);
+    await send("♻️ Invite link reset.\nNew link: https://chat.whatsapp.com/" + code);
+    return true;
+  }
+  return false;
+}
+
 const handledMessages = new Set();
     sock.ev.on("messages.upsert", async ({ messages, type }) => {
       console.log(`WhatsApp event: messages.upsert type=${type}, count=${messages?.length || 0}`);
@@ -583,13 +656,16 @@ const handledMessages = new Set();
           const commandParts = text.slice(PREFIX.length).trim().split(/\s+/);
           const cmd = (commandParts.shift() || "").toLowerCase();
           const rawArgs = commandParts.join(" ");
-          const supported = ["ping", "menu", "help", "ai", "vv", "download", "yt", "tt", "ig", "usage", "blur", "pixelate", "grayscale", "circle", "upscale", "meme", "ascii", "colors", "removebg", "welcome", "goodbye", "rank", "quote", "wanted", "jail", "ytcard", ...EXTRA_COMMANDS];
+          const supported = ["ping", "menu", "help", "ai", "vv", "download", "yt", "tt", "ig", "usage", "blur", "pixelate", "grayscale", "circle", "upscale", "meme", "ascii", "colors", "removebg", "welcome", "goodbye", "rank", "quote", "wanted", "jail", "ytcard", ...GROUP_ADMIN_COMMANDS, ...EXTRA_COMMANDS];
           if (!supported.includes(cmd)) continue;
 
           if (messageId) {
             handledMessages.add(messageId);
             if (handledMessages.size > 500) handledMessages.delete(handledMessages.values().next().value);
           }
+
+          const groupCommandHandled = await runGroupAdminCommand(sock, msg, jid, cmd, rawArgs, content);
+          if (groupCommandHandled) continue;
 
           if (cmd === "vv") {
             const contextInfo =
