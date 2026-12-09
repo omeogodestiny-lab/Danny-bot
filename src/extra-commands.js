@@ -31,19 +31,19 @@ async function runExtraCommand(sock, jid, cmd, rawArgs, ctx = {}) {
     if (cmd === "lyrics") {
       const t = tracks[0];
       const geniusSearch = "https://genius.com/search?q=" + encode(t.title + " " + t.artist.name);
-      return send("◈ NEXUS LYRICS SEARCH\\n" +
-        "Song: " + t.title + "\\nArtist: " + t.artist.name + "\\nAlbum: " + (t.album?.title || "Unknown") +
-        "\\n\\nOpen the licensed lyrics page: " + geniusSearch +
-        "\\n\\nDanny Bot links to the lyrics source instead of reproducing copyrighted lyrics.");
+      return send("◈ NEXUS LYRICS SEARCH\n" +
+        "Song: " + t.title + "\nArtist: " + t.artist.name + "\nAlbum: " + (t.album?.title || "Unknown") +
+        "\n\nOpen the licensed lyrics page: " + geniusSearch +
+        "\n\nDanny Bot links to the lyrics source instead of reproducing copyrighted lyrics.");
     }
     const lines = tracks.map((t, i) =>
       (i + 1) + ". " + t.title + " — " + t.artist.name +
-      "\\nAlbum: " + (t.album?.title || "Unknown") +
-      "\\nDuration: " + Math.floor((t.duration || 0) / 60) + ":" + String((t.duration || 0) % 60).padStart(2, "0") +
-      (t.preview ? "\\n30-second preview: " + t.preview : "") +
-      (t.link ? "\\nDeezer: " + t.link : "")
+      "\nAlbum: " + (t.album?.title || "Unknown") +
+      "\nDuration: " + Math.floor((t.duration || 0) / 60) + ":" + String((t.duration || 0) % 60).padStart(2, "0") +
+      (t.preview ? "\n30-second preview: " + t.preview : "") +
+      (t.link ? "\nDeezer: " + t.link : "")
     );
-    return send("◈ NEXUS SONG SEARCH\\n\\n" + lines.join("\\n\\n"));
+    return send("◈ NEXUS SONG SEARCH\n\n" + lines.join("\n\n"));
   }
 
   if (cmd === "weather") {
