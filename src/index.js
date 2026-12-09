@@ -179,11 +179,21 @@ async function startWhatsApp() {
           const jid = msg.key.remoteJid;
           if (!jid || jid === "status@broadcast" || jid.endsWith("@broadcast")) continue;
 
-          // Only accept our own outgoing messages in the "Message yourself"
-          // chat. Other outgoing messages are ignored to prevent bot loops.
-          const ownJid = sock.user?.id?.split(":")[0];
-          const chatUser = jid.split("@")[0].split(":")[0];
-          const isSelfChat = Boolean(msg.key.fromMe && ownJid && chatUser === ownJid);
+          // WhatsApp may identify the same account with either its phone JID
+          // (@s.whatsapp.net) or Linked Identity JID (@lid). Match both forms.
+          const normalizeJid = (value) => String(value || "").replace(/:\\d+@/, "@").toLowerCase();
+          const ownJids = new Set(
+            [sock.user?.id, sock.user?.lid]
+              .filter(Boolean)
+              .map(normalizeJid)
+          );
+          const chatJids = [jid, msg.key.remoteJidAlt]
+            .filter(Boolean)
+            .map(normalizeJid);
+          const isSelfChat = chatJids.some((chatJid) => ownJids.has(chatJid));
+
+          // Ignore messages sent by this account to other people, but allow
+          // commands in the account's own "Message yourself" chat.
           if (msg.key.fromMe && !isSelfChat) continue;
 
           // Append events may include old chat history; don't replay old commands.
