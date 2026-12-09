@@ -90,6 +90,29 @@ app.get("/pairing/qr", dashboardAuth, async (_req, res) => {
   if (!latestQR) return res.status(404).json({ error: "QR not available yet. Start or reconnect the bot." });
   res.json({ qr: await QRCode.toDataURL(latestQR) });
 });
+
+app.post("/owner/command", dashboardAuth, async (req, res) => {
+  const raw = String(req.body.command || "").trim();
+  if (!raw) return res.status(400).json({ error: "Type a command first." });
+  const commandText = raw.startsWith(PREFIX) ? raw : PREFIX + raw;
+  const [name] = commandText.slice(PREFIX.length).trim().split(/\\s+/);
+  const cmd = (name || "").toLowerCase();
+
+  if (cmd === "ping") {
+    return res.json({ ok: true, command: commandText, reply: "Pong! 🏓 Danny Bot is online." });
+  }
+  if (cmd === "menu" || cmd === "help") {
+    return res.json({
+      ok: true,
+      command: commandText,
+      reply: `🤖 *${BOT_NAME}*\\n\\n` +
+        `${PREFIX}menu - Show commands\\n${PREFIX}ping - Check bot status\\n${PREFIX}help - Help\\n\\n` +
+        "More features will be added as API routes are integrated."
+    });
+  }
+  return res.status(400).json({ error: `Unknown command. Try ${PREFIX}ping or ${PREFIX}menu.` });
+});
+
 app.post("/pairing/phone", dashboardAuth, async (req, res) => {
   const phone = String(req.body.phone || "").replace(/\D/g, "");
   if (!phone || phone.length < 8) return res.status(400).json({ error: "Enter the phone number with country code, digits only." });
