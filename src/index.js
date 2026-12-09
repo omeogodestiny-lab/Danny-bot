@@ -412,10 +412,10 @@ const handledMessages = new Set();
             console.log("Danny Bot replied to .ping");
           } else if (cmd === "menu" || cmd === "help") {
             await sock.sendMessage(jid, { text:
-              \`🤖 *\${BOT_NAME} — KnightBot API*\\n\\n\` +
-              \`\${PREFIX}ping - Check bot status\\n\${PREFIX}ai <message> - AI chat\\n\${PREFIX}download <url> [mp3|mp4] - Download media\\n\${PREFIX}usage - API usage\\n\\n\` +
-              \`*Image effects*\\n\${PREFIX}blur <url> [level]\\n\${PREFIX}pixelate <url> [size]\\n\${PREFIX}grayscale <url>\\n\${PREFIX}circle <url> [size]\\n\${PREFIX}upscale <url> [2-4]\\n\${PREFIX}meme <url>|<top>|<bottom>\\n\${PREFIX}ascii <url> [width]\\n\${PREFIX}colors <url> [count]\\n\${PREFIX}removebg <url>\\n\\n\` +
-              \`*Cards*\\n\${PREFIX}welcome <name>|<group>|<photo-url>|<count>|<theme>\\n\${PREFIX}goodbye <name>|<group>|<photo-url>|<count>|<theme>\\n\${PREFIX}rank <name>|<group>|<photo-url>|<xp>|<needed>\\n\${PREFIX}quote\\n\${PREFIX}wanted <photo-url>|<crime>|<reward>\\n\${PREFIX}jail <photo-url>|<crime>|<sentence>|<cell>|<number>\\n\${PREFIX}ytcard <youtube-url>\\n\\n\` +
+              "🤖 *" + BOT_NAME + " — KnightBot API*\n\n" +
+              PREFIX + "ping - Check bot status\n" + PREFIX + "ai <message> - AI chat\n" + PREFIX + "download <url> [mp3|mp4] - Download media\n" + PREFIX + "usage - API usage\n\n" +
+              "*Image effects*\n" + PREFIX + "blur <url> [level]\n" + PREFIX + "pixelate <url> [size]\n" + PREFIX + "grayscale <url>\n" + PREFIX + "circle <url> [size]\n" + PREFIX + "upscale <url> [2-4]\n" + PREFIX + "meme <url>|<top>|<bottom>\n" + PREFIX + "ascii <url> [width]\n" + PREFIX + "colors <url> [count]\n" + PREFIX + "removebg <url>\n\n" +
+              "*Cards*\n" + PREFIX + "welcome <name>|<group>|<photo-url>|<count>|<theme>\n" + PREFIX + "goodbye <name>|<group>|<photo-url>|<count>|<theme>\n" + PREFIX + "rank <name>|<group>|<photo-url>|<xp>|<needed>\n" + PREFIX + "quote\n" + PREFIX + "wanted <photo-url>|<crime>|<reward>\n" + PREFIX + "jail <photo-url>|<crime>|<sentence>|<cell>|<number>\n" + PREFIX + "ytcard <youtube-url>\n\n" +
               "Use public image URLs for image and card commands. API access requires the KnightBot key in Railway variables."
             });
             console.log("Danny Bot replied to menu/help command");
