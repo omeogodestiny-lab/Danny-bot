@@ -36,6 +36,8 @@ const BOT_NAME = process.env.BOT_NAME || "Danny Bot";
 const AUTH_DIR = process.env.AUTH_DIR || path.join(__dirname, "..", "data", "auth");
 const API_BASE = (process.env.KNIGHTBOT_BASE_URL || "https://knightbotapi.stream").replace(/\/+$/, "");
 const API_KEY = process.env.KNIGHTBOT_API_KEY || "";
+const GROQ_API_KEY = process.env.GROQ_API_KEY || "";
+const GROQ_MODEL = process.env.GROQ_MODEL || "openai/gpt-oss-120b";
 
 let sock;
 let connectionState = "disconnected";
@@ -230,6 +232,45 @@ function knightResultText(value) {
   return JSON.stringify(result, null, 2).slice(0, 3500);
 }
 
+async function groqChat(prompt) {
+  if (!GROQ_API_KEY) {
+    throw new Error("Groq is not configured yet. Add GROQ_API_KEY in Railway Variables.");
+  }
+  const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+    method: "POST",
+    headers: {
+      "Authorization": "Bearer " + GROQ_API_KEY,
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({
+      model: GROQ_MODEL,
+      messages: [
+        { role: "system", content: "You are Danny Bot, a helpful, friendly WhatsApp assistant. Be clear, accurate, concise, and age-appropriate. Do not claim to have performed actions you cannot perform." },
+        { role: "user", content: prompt }
+      ],
+      temperature: 0.7,
+      max_completion_tokens: 1200
+    }),
+    signal: AbortSignal.timeout(45000)
+  });
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({}));
+    const detail = body.error?.message || body.message || "Groq API request failed.";
+    if (response.status === 429) {
+      const retryAfter = response.headers.get("retry-after");
+      throw new Error("Groq rate limit reached." + (retryAfter ? " Try again in " + retryAfter + " seconds." : " Try again later."));
+    }
+    if (response.status === 401 || response.status === 403) {
+      throw new Error("Groq rejected the API key. Check GROQ_API_KEY in Railway Variables.");
+    }
+    throw new Error("Groq returned HTTP " + response.status + ": " + String(detail).slice(0, 250));
+  }
+  const data = await response.json();
+  const answer = data.choices?.[0]?.message?.content;
+  if (!answer) throw new Error("Groq returned an empty response.");
+  return String(answer).slice(0, 6000);
+}
+
 async function runKnightCommand(sock, jid, cmd, rawArgs) {
   const failUsage = (usage) => sock.sendMessage(jid, { text: "Usage: " + PREFIX + usage });
   const args = rawArgs.trim();
@@ -253,8 +294,8 @@ async function runKnightCommand(sock, jid, cmd, rawArgs) {
   };
   if (cmd === "ai") {
     if (!args) return failUsage("ai <message>");
-    const out = await knightRequest("/api/ai/chat", { q: args });
-    return sock.sendMessage(jid, { text: knightResultText(out.json) });
+    const answer = await groqChat(args);
+    return sock.sendMessage(jid, { text: answer });
   }
   if (cmd === "usage") {
     const out = await knightRequest("/api/usage");
@@ -436,7 +477,7 @@ const handledMessages = new Set();
               PREFIX + "ping - Check bot status\n" + PREFIX + "ai <message> - AI chat\n" + PREFIX + "download <url> [mp3|mp4] - Download media\n" + PREFIX + "usage - API usage\n\n" +
               "*Image effects*\n" + PREFIX + "blur <url> [level]\n" + PREFIX + "pixelate <url> [size]\n" + PREFIX + "grayscale <url>\n" + PREFIX + "circle <url> [size]\n" + PREFIX + "upscale <url> [2-4]\n" + PREFIX + "meme <url>|<top>|<bottom>\n" + PREFIX + "ascii <url> [width]\n" + PREFIX + "colors <url> [count]\n" + PREFIX + "removebg <url>\n\n" +
               "*Cards*\n" + PREFIX + "welcome <name>|<group>|<photo-url>|<count>|<theme>\n" + PREFIX + "goodbye <name>|<group>|<photo-url>|<count>|<theme>\n" + PREFIX + "rank <name>|<group>|<photo-url>|<xp>|<needed>\n" + PREFIX + "quote\n" + PREFIX + "wanted <photo-url>|<crime>|<reward>\n" + PREFIX + "jail <photo-url>|<crime>|<sentence>|<cell>|<number>\n" + PREFIX + "ytcard <youtube-url>\n\n" +
-              "Use public image URLs for image and card commands. API access requires the KnightBot key in Railway variables."
+              "Use public image URLs for image and card commands. AI chat uses Groq (GROQ_API_KEY); other API tools use the KnightBot key in Railway variables."
             });
             console.log("Danny Bot replied to menu/help command");
           } else {
