@@ -181,7 +181,7 @@ async function startWhatsApp() {
 
           // WhatsApp may identify the same account with either its phone JID
           // (@s.whatsapp.net) or Linked Identity JID (@lid). Match both forms.
-          const normalizeJid = (value) => String(value || "").replace(/:\\d+@/, "@").toLowerCase();
+          const normalizeJid = (value) => String(value || "").replace(/:\d+@/, "@").toLowerCase();
           const ownJids = new Set(
             [sock.user?.id, sock.user?.lid]
               .filter(Boolean)
