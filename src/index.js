@@ -192,8 +192,23 @@ async function startWhatsApp() {
 
       for (const msg of messages || []) {
         try {
-          if (!msg.message || !msg.key) continue;
-          const jid = msg.key.remoteJid;
+          if (!msg.key) continue;
+          const jid = msg.key.remoteJid || "";
+          const jidType = (value) => String(value || "").split("@")[1] || "unknown";
+          const rawOwnIds = [sock.user?.id, sock.user?.lid].filter(Boolean);
+          const rawChatIds = [jid, msg.key.remoteJidAlt].filter(Boolean);
+          const normalizeJid = (value) => String(value || "").replace(/:\\d+@/, "@").toLowerCase();
+          console.log("WhatsApp message diagnostic: " + JSON.stringify({
+            fromMe: Boolean(msg.key.fromMe),
+            hasMessage: Boolean(msg.message),
+            messageKeys: Object.keys(msg.message || {}),
+            remoteType: jidType(jid),
+            alternateRemoteType: jidType(msg.key.remoteJidAlt),
+            ownIdTypes: rawOwnIds.map(jidType),
+            directJidMatch: rawChatIds.some(chat => rawOwnIds.some(own => normalizeJid(chat) === normalizeJid(own))),
+            messageIdPresent: Boolean(msg.key.id)
+          }));
+          if (!msg.message) continue;
           if (!jid || jid === "status@broadcast" || jid.endsWith("@broadcast")) continue;
 
           // WhatsApp may identify the same account with either its phone JID
