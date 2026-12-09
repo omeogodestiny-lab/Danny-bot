@@ -58,6 +58,9 @@ function nexusMenu() {
     "┃",
     "┣━━〔 MEDIA 〕━━━━━━━━━━━━━━",
     line("download <url> [mp3|mp4]"),
+    line("yt <public YouTube URL>"),
+    line("tt <public TikTok URL>"),
+    line("ig <public Instagram URL>"),
     line("ytcard <YouTube URL>"),
     "┃",
     "┣━━〔 IMAGE LAB 〕━━━━━━━━━━",
@@ -364,6 +367,35 @@ async function runKnightCommand(sock, jid, cmd, rawArgs) {
     const out = await knightRequest("/api/usage");
     return sock.sendMessage(jid, { text: knightResultText(out.json) });
   }
+  if (["yt", "tt", "ig"].includes(cmd)) {
+    const url = getUrl(args);
+    let parsed;
+    try { parsed = new URL(url); } catch { return failUsage(cmd + " <public post URL>"); }
+    const host = parsed.hostname.toLowerCase().replace(/^www\\./, "");
+    const allowed = {
+      yt: ["youtube.com", "youtu.be", "m.youtube.com", "music.youtube.com"],
+      tt: ["tiktok.com", "vm.tiktok.com", "vt.tiktok.com"],
+      ig: ["instagram.com", "instagr.am"]
+    }[cmd];
+    if (!allowed.some(domain => host === domain || host.endsWith("." + domain))) {
+      return sock.sendMessage(jid, { text: "That link doesn't match the " + cmd.toUpperCase() + " command. Send a public " + cmd.toUpperCase() + " URL." });
+    }
+    const out = await knightRequest("/api/download", { url, type: "mp4" }, 90000);
+    const download = out.json?.result?.download || out.json?.result?.url || out.json?.download;
+    if (out.buffer) {
+      if (out.buffer.length > 64 * 1024 * 1024) throw new Error("The video is too large to send through WhatsApp.");
+      return sock.sendMessage(jid, { video: out.buffer, mimetype: "video/mp4", caption: "Downloaded from " + cmd.toUpperCase() + " · Danny NEXUS" });
+    }
+    if (!download) return sock.sendMessage(jid, { text: knightResultText(out.json) });
+    const fileUrl = new URL(download, API_BASE).toString();
+    const file = await fetch(fileUrl, { headers: API_KEY ? { "X-API-Key": API_KEY } : {}, signal: AbortSignal.timeout(90000) });
+    if (!file.ok) throw new Error("The media provider could not retrieve that public post.");
+    const length = Number(file.headers.get("content-length") || 0);
+    if (length > 64 * 1024 * 1024) throw new Error("The video is too large to send through WhatsApp.");
+    const buffer = Buffer.from(await file.arrayBuffer());
+    if (buffer.length > 64 * 1024 * 1024) throw new Error("The video is too large to send through WhatsApp.");
+    return sock.sendMessage(jid, { video: buffer, mimetype: file.headers.get("content-type") || "video/mp4", caption: "Downloaded from " + cmd.toUpperCase() + " · Danny NEXUS" });
+  }
   if (cmd === "download") {
     const url = getUrl(args);
     const type = (args.match(/\b(mp3|mp4)\b/i) || [,"mp4"])[1].toLowerCase();
@@ -523,7 +555,7 @@ const handledMessages = new Set();
           const commandParts = text.slice(PREFIX.length).trim().split(/\s+/);
           const cmd = (commandParts.shift() || "").toLowerCase();
           const rawArgs = commandParts.join(" ");
-          const supported = ["ping", "menu", "help", "ai", "vv", "download", "usage", "blur", "pixelate", "grayscale", "circle", "upscale", "meme", "ascii", "colors", "removebg", "welcome", "goodbye", "rank", "quote", "wanted", "jail", "ytcard", ...EXTRA_COMMANDS];
+          const supported = ["ping", "menu", "help", "ai", "vv", "download", "yt", "tt", "ig", "usage", "blur", "pixelate", "grayscale", "circle", "upscale", "meme", "ascii", "colors", "removebg", "welcome", "goodbye", "rank", "quote", "wanted", "jail", "ytcard", ...EXTRA_COMMANDS];
           if (!supported.includes(cmd)) continue;
 
           if (messageId) {
