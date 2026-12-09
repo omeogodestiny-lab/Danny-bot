@@ -145,30 +145,64 @@ async function startWhatsApp() {
       }
     });
 
+    const handledMessages = new Set();
     sock.ev.on("messages.upsert", async ({ messages, type }) => {
-      // Normal incoming chats arrive as "notify". Messages sent by the linked
-      // account to its own "Message yourself" chat can arrive as "append".
+      console.log(`WhatsApp event: messages.upsert type=${type}, count=${messages?.length || 0}`);
       if (type !== "notify" && type !== "append") return;
-      for (const msg of messages) {
-        if (!msg.message) continue;
-        // Ignore unrelated appended history; accept the linked phone's own
-        // messages so its self-chat can be used to issue commands.
-        if (type === "append" && !msg.key.fromMe) continue;
-        const jid = msg.key.remoteJid;
-        if (!jid || jid === "status@broadcast") continue;
-        const text = msg.message.conversation ||
-          msg.message.extendedTextMessage?.text ||
-          msg.message.imageMessage?.caption || "";
-        if (!text.startsWith(PREFIX)) continue;
-        const [command] = text.slice(PREFIX.length).trim().split(/\s+/);
-        const cmd = (command || "").toLowerCase();
-        if (cmd === "ping") await sock.sendMessage(jid, { text: "Pong! 🏓 Danny Bot is online." }, { quoted: msg });
-        else if (cmd === "menu" || cmd === "help") {
-          await sock.sendMessage(jid, { text:
-            `🤖 *${BOT_NAME}*\n\n` +
-            `${PREFIX}menu - Show commands\n${PREFIX}ping - Check bot status\n${PREFIX}help - Help\n\n` +
-            `More features will be added as API routes are integrated.`
-          }, { quoted: msg });
+
+      for (const msg of messages || []) {
+        try {
+          if (!msg.message || !msg.key) continue;
+          const jid = msg.key.remoteJid;
+          if (!jid || jid === "status@broadcast" || jid.endsWith("@broadcast")) continue;
+
+          // Only accept our own outgoing messages in the "Message yourself"
+          // chat. Other outgoing messages are ignored to prevent bot loops.
+          const ownJid = sock.user?.id?.split(":")[0];
+          const chatUser = jid.split("@")[0].split(":")[0];
+          const isSelfChat = Boolean(msg.key.fromMe && ownJid && chatUser === ownJid);
+          if (msg.key.fromMe && !isSelfChat) continue;
+
+          // Append events may include old chat history; don't replay old commands.
+          const messageTime = Number(msg.messageTimestamp || 0);
+          if (type === "append" && messageTime && (Date.now() / 1000 - messageTime) > 120) continue;
+
+          const messageId = msg.key.id;
+          if (messageId && handledMessages.has(messageId)) continue;
+
+          let content = msg.message;
+          while (content?.ephemeralMessage?.message || content?.viewOnceMessage?.message || content?.viewOnceMessageV2?.message) {
+            content = content.ephemeralMessage?.message || content.viewOnceMessage?.message || content.viewOnceMessageV2?.message;
+          }
+          const text = content?.conversation ||
+            content?.extendedTextMessage?.text ||
+            content?.imageMessage?.caption ||
+            content?.videoMessage?.caption || "";
+          console.log(`WhatsApp message received: fromMe=${Boolean(msg.key.fromMe)}, selfChat=${isSelfChat}, textCommand=${text.startsWith(PREFIX)}`);
+          if (!text.startsWith(PREFIX)) continue;
+
+          const [command] = text.slice(PREFIX.length).trim().split(/\\s+/);
+          const cmd = (command || "").toLowerCase();
+          if (!["ping", "menu", "help"].includes(cmd)) continue;
+
+          if (messageId) {
+            handledMessages.add(messageId);
+            if (handledMessages.size > 500) handledMessages.delete(handledMessages.values().next().value);
+          }
+
+          if (cmd === "ping") {
+            await sock.sendMessage(jid, { text: "Pong! 🏓 Danny Bot is online." });
+            console.log("Danny Bot replied to .ping");
+          } else {
+            await sock.sendMessage(jid, { text:
+              `🤖 *${BOT_NAME}*\\n\\n` +
+              `${PREFIX}menu - Show commands\\n${PREFIX}ping - Check bot status\\n${PREFIX}help - Help\\n\\n` +
+              "More features will be added as API routes are integrated."
+            });
+            console.log("Danny Bot replied to menu/help command");
+          }
+        } catch (err) {
+          console.error("WhatsApp command handler error:", err.message || err);
         }
       }
     });
