@@ -9,7 +9,8 @@ const { runExtraCommand, EXTRA_COMMANDS } = require("./extra-commands");
 const {
   default: makeWASocket,
   useMultiFileAuthState,
-  DisconnectReason
+  DisconnectReason,
+  fetchLatestWaWebVersion
 } = require("@whiskeysockets/baileys");
 
 // Baileys v6 can surface a rejected internal message-retry request when WhatsApp
@@ -225,10 +226,24 @@ async function startWhatsApp() {
     console.log("Starting WhatsApp client; auth directory: " + AUTH_DIR);
     fs.mkdirSync(AUTH_DIR, { recursive: true });
     const { state, saveCreds } = await useMultiFileAuthState(AUTH_DIR);
-    console.log("WhatsApp auth state loaded; using the Baileys bundled WhatsApp Web version.");
-    // Keep Baileys' bundled protocol version: forcing the newest web version on
-    // every boot can introduce protocol mismatches and Signal decrypt failures.
+    console.log("WhatsApp auth state loaded; resolving live WhatsApp Web version.");
+    const waVersion = await fetchLatestWaWebVersion({
+      timeout: 15000,
+      headers: {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        "Accept": "*/*",
+        "Accept-Language": "en-US,en;q=0.9",
+        "Sec-Fetch-Dest": "script",
+        "Sec-Fetch-Mode": "no-cors",
+        "Sec-Fetch-Site": "same-origin"
+      }
+    });
+    if (!waVersion.isLatest) {
+      throw new Error("Could not retrieve the live WhatsApp Web version: " + (waVersion.error?.message || "unknown fetch error"));
+    }
+    console.log("Using live WhatsApp Web version: " + waVersion.version.join("."));
     sock = makeWASocket({
+      version: waVersion.version,
       auth: state,
       logger: pino({ level: "silent" }),
       browser: [BOT_NAME, "Chrome", "1.0.0"],
