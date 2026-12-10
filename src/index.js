@@ -224,6 +224,14 @@ async function startWhatsApp() {
   starting = true;
   try {
     console.log("Starting WhatsApp client; auth directory: " + AUTH_DIR);
+    const resetMarker = path.join(path.dirname(AUTH_DIR), ".whatsapp-session-reset-done");
+    if (process.env.RESET_WHATSAPP_SESSION === "true" && !fs.existsSync(resetMarker)) {
+      console.warn("RESET_WHATSAPP_SESSION enabled: removing the old WhatsApp pairing as requested.");
+      fs.rmSync(AUTH_DIR, { recursive: true, force: true });
+      fs.mkdirSync(path.dirname(resetMarker), { recursive: true });
+      fs.writeFileSync(resetMarker, new Date().toISOString());
+      console.warn("Old WhatsApp pairing cleared once. A fresh QR/pairing code will be generated.");
+    }
     fs.mkdirSync(AUTH_DIR, { recursive: true });
     const { state, saveCreds } = await useMultiFileAuthState(AUTH_DIR);
     console.log("WhatsApp auth state loaded; resolving live WhatsApp Web version.");
