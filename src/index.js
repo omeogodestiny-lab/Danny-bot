@@ -6,12 +6,29 @@ const fs = require("fs");
 const pino = require("pino");
 const QRCode = require("qrcode");
 const { runExtraCommand, EXTRA_COMMANDS } = require("./extra-commands");
-const {
-  default: makeWASocket,
-  useMultiFileAuthState,
-  DisconnectReason,
-  fetchLatestWaWebVersion
-} = require("@whiskeysockets/baileys");
+// Baileys 7 is ESM-only. Load it dynamically while keeping this app CommonJS.
+let baileysRuntime;
+async function loadBaileys() {
+  if (baileysRuntime) return baileysRuntime;
+  const moduleNamespace = await import("@whiskeysockets/baileys");
+  // Supports the previous CommonJS package shape during rolling deployments too.
+  const exportsObject = moduleNamespace.default && typeof moduleNamespace.default === "object"
+    ? moduleNamespace.default
+    : moduleNamespace;
+  const makeWASocket = typeof moduleNamespace.default === "function"
+    ? moduleNamespace.default
+    : exportsObject.default;
+  if (typeof makeWASocket !== "function") {
+    throw new Error("Baileys did not expose its default socket factory.");
+  }
+  baileysRuntime = {
+    makeWASocket,
+    useMultiFileAuthState: exportsObject.useMultiFileAuthState,
+    DisconnectReason: exportsObject.DisconnectReason,
+    fetchLatestWaWebVersion: exportsObject.fetchLatestWaWebVersion
+  };
+  return baileysRuntime;
+}
 
 // Baileys v6 can surface a rejected internal message-retry request when WhatsApp
 // sends a retry for an undecryptable message. Treat only that known upstream
@@ -223,6 +240,7 @@ async function startWhatsApp() {
   if (starting) return;
   starting = true;
   try {
+    const { makeWASocket, useMultiFileAuthState, DisconnectReason, fetchLatestWaWebVersion } = await loadBaileys();
     console.log("Starting WhatsApp client; auth directory: " + AUTH_DIR);
     const resetMarker = path.join(path.dirname(AUTH_DIR), ".whatsapp-session-reset-done");
     if (process.env.RESET_WHATSAPP_SESSION === "true" && !fs.existsSync(resetMarker)) {
