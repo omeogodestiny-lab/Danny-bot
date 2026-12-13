@@ -12,6 +12,27 @@ const clean = (s) => String(s || "").replace(/<[^>]*>/g, "").replace(/&quot;/g, 
 const usage = (sock, jid, text) => sock.sendMessage(jid, { text: "Usage: ." + text });
 const clip = (s, n = 3500) => String(s || "").slice(0, n);
 
+const animeQuizQuestions = [
+  { q: "In Naruto, what is the name of Naruto's signature technique?", a: ["Chidori", "Rasengan", "Amaterasu", "Shadow Possession"], correct: 1 },
+  { q: "Who is the captain of the Straw Hat Pirates?", a: ["Zoro", "Sanji", "Monkey D. Luffy", "Usopp"], correct: 2 },
+  { q: "In Death Note, what is the name of the Shinigami who drops the notebook?", a: ["Rem", "Ryuk", "Sidoh", "Gelus"], correct: 1 },
+  { q: "What is the name of Tanjiro's sister in Demon Slayer?", a: ["Kanao", "Mitsuri", "Nezuko", "Shinobu"], correct: 2 },
+  { q: "In My Hero Academia, what is the name of Izuku Midoriya's hero name?", a: ["Deku", "Red Riot", "Dynamight", "Ingenium"], correct: 0 },
+  { q: "Which anime features the Survey Corps?", a: ["Bleach", "Attack on Titan", "One Piece", "Black Clover"], correct: 1 },
+  { q: "What is Saitama's hero rank at the beginning of One Punch Man?", a: ["Class S", "Class A", "Class B", "Class C"], correct: 3 },
+  { q: "In Jujutsu Kaisen, who is Yuji Itadori's teacher?", a: ["Kento Nanami", "Satoru Gojo", "Suguru Geto", "Aoi Todo"], correct: 1 },
+  { q: "What is the name of the alchemist brothers' home country in Fullmetal Alchemist?", a: ["Amestris", "Xing", "Ishval", "Drachma"], correct: 0 },
+  { q: "In Dragon Ball, what race is Vegeta?", a: ["Namekian", "Human", "Saiyan", "Android"], correct: 2 },
+  { q: "Which Pokémon is Ash's best-known first partner?", a: ["Charmander", "Pikachu", "Squirtle", "Bulbasaur"], correct: 1 },
+  { q: "In Spy x Family, what is the name of the telepathic child?", a: ["Yor", "Becky", "Anya", "Fiona"], correct: 2 },
+  { q: "What is the name of the school in Haikyuu!! that Shoyo Hinata attends?", a: ["Aoba Johsai", "Nekoma", "Karasuno", "Shiratorizawa"], correct: 2 },
+  { q: "In Tokyo Ghoul, what is Kaneki's first name?", a: ["Ken", "Hide", "Koutarou", "Juuzou"], correct: 0 },
+  { q: "Who is the main character of Mob Psycho 100?", a: ["Reigen", "Ritsu", "Shigeo Kageyama", "Teruki"], correct: 2 },
+  { q: "In Sailor Moon, what is Sailor Moon's civilian name?", a: ["Rei Hino", "Usagi Tsukino", "Ami Mizuno", "Makoto Kino"], correct: 1 }
+];
+const activeAnimeQuizzes = new Map();
+const animeQuizScores = new Map();
+
 async function runExtraCommand(sock, jid, cmd, rawArgs, ctx = {}) {
   const args = String(rawArgs || "").trim();
   const send = (text) => sock.sendMessage(jid, { text: clip(text) });
@@ -145,6 +166,42 @@ async function runExtraCommand(sock, jid, cmd, rawArgs, ctx = {}) {
     return send("💡 " + d.text);
   }
 
+  if (cmd === "animequiz") {
+    if (args.toLowerCase() === "stop") {
+      activeAnimeQuizzes.delete(jid);
+      return send("◈ ANIME TRIVIA\nQuiz stopped. Your score is " + (animeQuizScores.get(jid) || 0) + ". Start again with .animequiz");
+    }
+    if (args) return send("Start a round with .animequiz, or stop with .animequiz stop. Answer using .animeanswer A, B, C, or D.");
+    const previous = activeAnimeQuizzes.get(jid);
+    const used = previous?.used || [];
+    if (used.length >= animeQuizQuestions.length) used.length = 0;
+    const available = animeQuizQuestions.map((q, i) => i).filter(i => !used.includes(i));
+    const index = available[Math.floor(Math.random() * available.length)];
+    const question = animeQuizQuestions[index];
+    const nextUsed = [...used, index];
+    activeAnimeQuizzes.set(jid, { index, used: nextUsed });
+    const letters = ["A", "B", "C", "D"];
+    return send("╭━━〔 ◈ N E X U S  A N I M E 〕━━╮\n┃  ◦ ANIME TRIVIA CHALLENGE\n┃  ◦ Score: " + (animeQuizScores.get(jid) || 0) + "\n┃\n┃  " + question.q + "\n┃\n" +
+      question.a.map((option, i) => "┃  " + letters[i] + ") " + option).join("\n") +
+      "\n┃\n╰━━〔 D A N N Y  N E X U S 〕━━╯\nAnswer: .animeanswer A/B/C/D");
+  }
+
+  if (cmd === "animeanswer") {
+    const active = activeAnimeQuizzes.get(jid);
+    if (!active) return send("No active anime question. Start one with .animequiz");
+    const answer = args.trim().toUpperCase();
+    if (!/^[ABCD]$/.test(answer)) return need("animeanswer <A|B|C|D>");
+    const question = animeQuizQuestions[active.index];
+    const selected = answer.charCodeAt(0) - 65;
+    const correct = selected === question.correct;
+    const score = (animeQuizScores.get(jid) || 0) + (correct ? 1 : 0);
+    animeQuizScores.set(jid, score);
+    activeAnimeQuizzes.delete(jid);
+    return send((correct ? "✅ Correct!" : "❌ Not quite!") + "\nCorrect answer: " +
+      ["A", "B", "C", "D"][question.correct] + ") " + question.a[question.correct] +
+      "\nYour score: " + score + "\n\nNext question: .animequiz");
+  }
+
   if (cmd === "trivia") {
     const d = await fetchJson("https://opentdb.com/api.php?amount=1&type=multiple&encode=url3986");
     const q = d.results?.[0];
@@ -240,7 +297,7 @@ async function runExtraCommand(sock, jid, cmd, rawArgs, ctx = {}) {
 }
 
 const EXTRA_COMMANDS = [
-  "weather","translate","anime","waifu","song","lyrics","github","define","dictionary","joke","fact","trivia","currency","qr",
+  "weather","translate","anime","animequiz","animeanswer","waifu","song","lyrics","github","define","dictionary","joke","fact","trivia","currency","qr",
   "country","pokemon","advice","goodnight","goodmorning","eightball","compliment","reverse","url","news"
 ];
 
