@@ -180,14 +180,14 @@ async function runExtraCommand(sock, jid, cmd, rawArgs, ctx = {}) {
     const letters = ["A", "B", "C", "D"];
     return send("╭━━〔 ◈ N E X U S  A N I M E 〕━━╮\n┃  ◦ ANIME TRIVIA CHALLENGE\n┃  ◦ Series: " + question.anime + "\n┃  ◦ Difficulty: " + question.difficulty.toUpperCase() + "\n┃  ◦ Score: " + (animeQuizScores.get(jid) || 0) + "\n┃\n┃  " + question.q + "\n┃\n" +
       question.a.map((option, i) => "┃  " + letters[i] + ") " + option).join("\n") +
-      "\n┃\n╰━━〔 D A N N Y  N E X U S 〕━━╯\nAnswer: .animeanswer A/B/C/D");
+      "\n┃\n╰━━〔 D A N N Y  N E X U S 〕━━╯\nAnswer: .animeans A/B/C/D");
   }
 
-  if (cmd === "animeanswer") {
+  if (cmd === "animeanswer" || cmd === "animeans") {
     const active = activeAnimeQuizzes.get(jid);
     if (!active) return send("No active anime question. Start one with .animequiz");
     const answer = args.trim().toUpperCase();
-    if (!/^[ABCD]$/.test(answer)) return need("animeanswer <A|B|C|D>");
+    if (!/^[ABCD]$/.test(answer)) return need("animeans <A|B|C|D>");
     const question = animeQuizQuestions[active.index];
     const selected = answer.charCodeAt(0) - 65;
     const correct = selected === question.correct;
@@ -294,7 +294,7 @@ async function runExtraCommand(sock, jid, cmd, rawArgs, ctx = {}) {
 }
 
 const EXTRA_COMMANDS = [
-  "weather","translate","anime","animequiz","animeanswer","waifu","song","lyrics","github","define","dictionary","joke","fact","trivia","currency","qr",
+  "weather","translate","anime","animequiz","animeanswer","animeans","waifu","song","lyrics","github","define","dictionary","joke","fact","trivia","currency","qr",
   "country","pokemon","advice","goodnight","goodmorning","eightball","compliment","reverse","url","news"
 ];
 
