@@ -818,8 +818,15 @@ const handledMessages = new Set();
 
           } else {
             try {
-              let handled = await runKnightCommand(sock, jid, cmd, rawArgs);
-              if (!handled) handled = await runExtraCommand(sock, jid, cmd, rawArgs);
+              // Route anime trivia directly so unrelated API handlers cannot
+              // interrupt the in-memory quiz and answer flow.
+              let handled = false;
+              if (cmd === "animequiz" || cmd === "animeanswer") {
+                handled = await runExtraCommand(sock, jid, cmd, rawArgs);
+              } else {
+                handled = await runKnightCommand(sock, jid, cmd, rawArgs);
+                if (!handled) handled = await runExtraCommand(sock, jid, cmd, rawArgs);
+              }
               if (!handled) await sock.sendMessage(jid, { text: "That command isn't available. Send " + PREFIX + "menu to see commands." });
             } catch (apiError) {
               console.error("Danny Bot command failed:", apiError.message || String(apiError));
