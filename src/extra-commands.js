@@ -12,24 +12,7 @@ const clean = (s) => String(s || "").replace(/<[^>]*>/g, "").replace(/&quot;/g, 
 const usage = (sock, jid, text) => sock.sendMessage(jid, { text: "Usage: ." + text });
 const clip = (s, n = 3500) => String(s || "").slice(0, n);
 
-const animeQuizQuestions = [
-  { q: "In Naruto, what is the name of Naruto's signature technique?", a: ["Chidori", "Rasengan", "Amaterasu", "Shadow Possession"], correct: 1 },
-  { q: "Who is the captain of the Straw Hat Pirates?", a: ["Zoro", "Sanji", "Monkey D. Luffy", "Usopp"], correct: 2 },
-  { q: "In Death Note, what is the name of the Shinigami who drops the notebook?", a: ["Rem", "Ryuk", "Sidoh", "Gelus"], correct: 1 },
-  { q: "What is the name of Tanjiro's sister in Demon Slayer?", a: ["Kanao", "Mitsuri", "Nezuko", "Shinobu"], correct: 2 },
-  { q: "In My Hero Academia, what is the name of Izuku Midoriya's hero name?", a: ["Deku", "Red Riot", "Dynamight", "Ingenium"], correct: 0 },
-  { q: "Which anime features the Survey Corps?", a: ["Bleach", "Attack on Titan", "One Piece", "Black Clover"], correct: 1 },
-  { q: "What is Saitama's hero rank at the beginning of One Punch Man?", a: ["Class S", "Class A", "Class B", "Class C"], correct: 3 },
-  { q: "In Jujutsu Kaisen, who is Yuji Itadori's teacher?", a: ["Kento Nanami", "Satoru Gojo", "Suguru Geto", "Aoi Todo"], correct: 1 },
-  { q: "What is the name of the alchemist brothers' home country in Fullmetal Alchemist?", a: ["Amestris", "Xing", "Ishval", "Drachma"], correct: 0 },
-  { q: "In Dragon Ball, what race is Vegeta?", a: ["Namekian", "Human", "Saiyan", "Android"], correct: 2 },
-  { q: "Which Pokémon is Ash's best-known first partner?", a: ["Charmander", "Pikachu", "Squirtle", "Bulbasaur"], correct: 1 },
-  { q: "In Spy x Family, what is the name of the telepathic child?", a: ["Yor", "Becky", "Anya", "Fiona"], correct: 2 },
-  { q: "What is the name of the school in Haikyuu!! that Shoyo Hinata attends?", a: ["Aoba Johsai", "Nekoma", "Karasuno", "Shiratorizawa"], correct: 2 },
-  { q: "In Tokyo Ghoul, what is Kaneki's first name?", a: ["Ken", "Hide", "Koutarou", "Juuzou"], correct: 0 },
-  { q: "Who is the main character of Mob Psycho 100?", a: ["Reigen", "Ritsu", "Shigeo Kageyama", "Teruki"], correct: 2 },
-  { q: "In Sailor Moon, what is Sailor Moon's civilian name?", a: ["Rei Hino", "Usagi Tsukino", "Ami Mizuno", "Makoto Kino"], correct: 1 }
-];
+const animeQuizQuestions = require("./anime-questions");
 const activeAnimeQuizzes = new Map();
 const animeQuizScores = new Map();
 
@@ -171,17 +154,30 @@ async function runExtraCommand(sock, jid, cmd, rawArgs, ctx = {}) {
       activeAnimeQuizzes.delete(jid);
       return send("◈ ANIME TRIVIA\nQuiz stopped. Your score is " + (animeQuizScores.get(jid) || 0) + ". Start again with .animequiz");
     }
-    if (args) return send("Start a round with .animequiz, or stop with .animequiz stop. Answer using .animeanswer A, B, C, or D.");
-    const previous = activeAnimeQuizzes.get(jid);
-    const used = previous?.used || [];
-    if (used.length >= animeQuizQuestions.length) used.length = 0;
-    const available = animeQuizQuestions.map((q, i) => i).filter(i => !used.includes(i));
-    const index = available[Math.floor(Math.random() * available.length)];
-    const question = animeQuizQuestions[index];
-    const nextUsed = [...used, index];
-    activeAnimeQuizzes.set(jid, { index, used: nextUsed });
+    const animeNames = [...new Set(animeQuizQuestions.map(q => q.anime))].sort();
+    if (args.toLowerCase() === "list") {
+      return send("╭━━〔 ◈ ANIME DATABASE 〕━━╮\n" + animeNames.map((name, i) => (i + 1) + ". " + name).join("\n") +
+        "\n\n" + animeQuizQuestions.length + " original questions across " + animeNames.length + " anime.\nUse .animequiz <anime name> to choose a series.");
+    }
+    const selectedAnime = args ? animeNames.find(name => name.toLowerCase() === args.toLowerCase()) : null;
+    if (args && !selectedAnime) {
+      const match = animeNames.find(name => name.toLowerCase().includes(args.toLowerCase()));
+      if (!match) return send("Anime not found in Danny's trivia bank. Use .animequiz list to see all " + animeNames.length + " series.");
+    }
+    const animeFilter = selectedAnime || (args ? animeNames.find(name => name.toLowerCase().includes(args.toLowerCase())) : null);
+    const pool = animeQuizQuestions.map((q, i) => ({ q, i })).filter(item => !animeFilter || item.q.anime === animeFilter);
+    const usedKey = jid + "|" + (animeFilter || "ALL");
+    let used = usedAnimeQuestions.get(usedKey) || [];
+    if (used.length >= pool.length) { used = []; usedAnimeQuestions.set(usedKey, used); }
+    const available = pool.filter(item => !used.includes(item.i));
+    const picked = available[Math.floor(Math.random() * available.length)];
+    const index = picked.i;
+    const question = picked.q;
+    used = [...used, index];
+    usedAnimeQuestions.set(usedKey, used);
+    activeAnimeQuizzes.set(jid, { index, usedKey });
     const letters = ["A", "B", "C", "D"];
-    return send("╭━━〔 ◈ N E X U S  A N I M E 〕━━╮\n┃  ◦ ANIME TRIVIA CHALLENGE\n┃  ◦ Score: " + (animeQuizScores.get(jid) || 0) + "\n┃\n┃  " + question.q + "\n┃\n" +
+    return send("╭━━〔 ◈ N E X U S  A N I M E 〕━━╮\n┃  ◦ ANIME TRIVIA CHALLENGE\n┃  ◦ Series: " + question.anime + "\n┃  ◦ Difficulty: " + question.difficulty.toUpperCase() + "\n┃  ◦ Score: " + (animeQuizScores.get(jid) || 0) + "\n┃\n┃  " + question.q + "\n┃\n" +
       question.a.map((option, i) => "┃  " + letters[i] + ") " + option).join("\n") +
       "\n┃\n╰━━〔 D A N N Y  N E X U S 〕━━╯\nAnswer: .animeanswer A/B/C/D");
   }
@@ -197,8 +193,8 @@ async function runExtraCommand(sock, jid, cmd, rawArgs, ctx = {}) {
     const score = (animeQuizScores.get(jid) || 0) + (correct ? 1 : 0);
     animeQuizScores.set(jid, score);
     activeAnimeQuizzes.delete(jid);
-    return send((correct ? "✅ Correct!" : "❌ Not quite!") + "\nCorrect answer: " +
-      ["A", "B", "C", "D"][question.correct] + ") " + question.a[question.correct] +
+    return send((correct ? "✅ Correct!" : "❌ Not quite!") + "\nAnime: " + question.anime + " · " + question.difficulty.toUpperCase() +
+      "\nCorrect answer: " + ["A", "B", "C", "D"][question.correct] + ") " + question.a[question.correct] +
       "\nYour score: " + score + "\n\nNext question: .animequiz");
   }
 
