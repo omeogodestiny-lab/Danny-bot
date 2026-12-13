@@ -15,6 +15,7 @@ const clip = (s, n = 3500) => String(s || "").slice(0, n);
 const animeQuizQuestions = require("./anime-questions");
 const activeAnimeQuizzes = new Map();
 const animeQuizScores = new Map();
+const usedAnimeQuestions = new Map();
 
 async function runExtraCommand(sock, jid, cmd, rawArgs, ctx = {}) {
   const args = String(rawArgs || "").trim();
