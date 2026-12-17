@@ -26,51 +26,45 @@ async function runExtraCommand(sock, jid, cmd, rawArgs, ctx = {}) {
   if (cmd === "song" || cmd === "lyrics") {
     if (!args) return need(cmd + " <song title or artist>");
     if (cmd === "song") {
-      const params = new URLSearchParams({
-        f: "json",
-        dataview: "links",
-        search: args,
-        search_type: "all",
-        lic: "by",
-        limit: "8"
-      });
-      const response = await fetch("https://ccmixter.org/api/query?" + params.toString(), {
+      const searchUrl = "https://api.audius.co/v1/tracks/search?" + new URLSearchParams({
+        query: args,
+        limit: "8",
+        sort_method: "relevant",
+        only_downloadable: "true"
+      }).toString();
+      const searchResponse = await fetch(searchUrl, {
         headers: { "User-Agent": "DannyBot/1.0 (WhatsApp music assistant)", "Accept": "application/json" },
         signal: AbortSignal.timeout(18000)
       });
-      if (!response.ok) throw new Error("ccMixter music search is temporarily unavailable (HTTP " + response.status + ").");
-      const data = await response.json();
-      const rows = Array.isArray(data) ? data : (data.results || data.records || data.data || data.rows || []);
-      if (!Array.isArray(rows) || !rows.length) return send("◈ NEXUS SONG\nNo CC BY downloadable tracks matched that search. Try another title, genre or artist.");
-      const findField = (obj, names) => {
-        if (!obj || typeof obj !== "object") return "";
-        for (const name of names) if (typeof obj[name] === "string" && obj[name].trim()) return obj[name].trim();
-        return "";
-      };
-      const track = rows.find(row => findField(row, ["download_url", "download", "file_url", "url"])) || rows[0];
-      const audioUrl = findField(track, ["download_url", "download", "file_url"]);
-      const title = clean(findField(track, ["upload_name", "name", "title"]) || "Untitled track");
-      const artist = clean(findField(track, ["user_real_name", "artist_name", "user_name", "artist"]) || "ccMixter artist");
-      const pageUrl = findField(track, ["upload_url", "page_url", "permalink"]) || (track.upload_id ? "https://ccmixter.org/files/" + encodeURIComponent(findField(track, ["user_name"]) || "artist") + "/" + encodeURIComponent(String(track.upload_id)) : "https://ccmixter.org");
-      if (!audioUrl || !/^https?:\/\//i.test(audioUrl)) {
-        return send("◈ NEXUS SONG\nFound: " + title + " — " + artist + "\nI couldn't resolve a direct download for this result. Track page: " + pageUrl);
-      }
-      const audioResponse = await fetch(audioUrl, {
-        headers: { "User-Agent": "DannyBot/1.0 (WhatsApp music assistant)" },
+      if (!searchResponse.ok) throw new Error("Audius song search is temporarily unavailable (HTTP " + searchResponse.status + ").");
+      const searchData = await searchResponse.json();
+      const tracks = Array.isArray(searchData.data) ? searchData.data : [];
+      const track = tracks.find(t => t && t.id && t.title && t.user?.name);
+      if (!track) return send("◈ NEXUS SONG\\nNo downloadable Audius tracks matched that search. Try another title, artist or genre.");
+      const title = clean(track.title);
+      const artist = clean(track.user.name);
+      const pageUrl = track.permalink ? "https://audius.co" + track.permalink : "https://audius.co";
+      const downloadUrl = "https://api.audius.co/v1/tracks/" + encodeURIComponent(track.id) + "/download?" +
+        new URLSearchParams({ filename: (title + " - " + artist).slice(0, 100) }).toString();
+      const audioResponse = await fetch(downloadUrl, {
+        headers: { "User-Agent": "DannyBot/1.0 (WhatsApp music assistant)", "Accept": "audio/mpeg,audio/*;q=0.9,*/*;q=0.1" },
+        redirect: "follow",
         signal: AbortSignal.timeout(45000)
       });
-      if (!audioResponse.ok) throw new Error("The artist's audio download is unavailable right now.");
-      const contentType = audioResponse.headers.get("content-type") || "";
-      if (!contentType.startsWith("audio/") && !/\.mp3(?:$|\?)/i.test(audioUrl)) {
-        return send("◈ NEXUS SONG\nFound: " + title + " — " + artist + "\nThe provider did not return an audio file. Track page: " + pageUrl);
-      }
+      if (!audioResponse.ok) throw new Error("Audius could not provide this track's permitted download (HTTP " + audioResponse.status + ").");
+      const contentType = (audioResponse.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
       const declaredSize = Number(audioResponse.headers.get("content-length") || 0);
-      if (declaredSize > 15 * 1024 * 1024) return send("That track is too large to attach in WhatsApp. Track page: " + pageUrl);
+      if (declaredSize > 15 * 1024 * 1024) return send("That track is too large to attach in WhatsApp. Open it here: " + pageUrl);
       const audioBuffer = Buffer.from(await audioResponse.arrayBuffer());
-      if (!audioBuffer.length || audioBuffer.length > 15 * 1024 * 1024) return send("The audio file is too large or unavailable for a WhatsApp attachment. Track page: " + pageUrl);
+      const looksLikeAudio = contentType.startsWith("audio/") || /\\.(mp3|m4a|aac|ogg|opus|wav)(?:$|\\?)/i.test(audioResponse.url || downloadUrl);
+      if (!audioBuffer.length || audioBuffer.length > 15 * 1024 * 1024 || !looksLikeAudio) {
+        return send("◈ NEXUS SONG\\nFound: " + title + " — " + artist + "\\nAudius did not return an attachable audio file. Listen here: " + pageUrl);
+      }
+      const mime = contentType.startsWith("audio/") ? contentType : "audio/mpeg";
+      const extension = mime.includes("ogg") ? "ogg" : mime.includes("mp4") ? "m4a" : mime.includes("wav") ? "wav" : "mp3";
       const fileName = (title + " - " + artist).replace(/[^a-z0-9 _-]/gi, "").trim().slice(0, 100) || "Danny-song";
-      await send("◈ NEXUS SONG\n" + title + " — " + artist + "\nLicence: Creative Commons Attribution (CC BY)\nSource: " + pageUrl + "\nPlease keep this credit when sharing.");
-      return sock.sendMessage(jid, { audio: audioBuffer, mimetype: contentType.includes("mpeg") ? "audio/mpeg" : (contentType || "audio/mpeg"), fileName: fileName + ".mp3", ptt: false });
+      await send("◈ NEXUS SONG\\n" + title + " — " + artist + "\\nSource: Audius\\nArtist: " + pageUrl);
+      return sock.sendMessage(jid, { audio: audioBuffer, mimetype: mime, fileName: fileName + "." + extension, ptt: false });
     }
     const response = await fetch("https://api.deezer.com/search?q=" + encode(args) + "&limit=3", {
       headers: { "User-Agent": "DannyBot/1.0 (music search)" },
