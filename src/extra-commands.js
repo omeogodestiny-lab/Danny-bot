@@ -25,6 +25,45 @@ async function runExtraCommand(sock, jid, cmd, rawArgs, ctx = {}) {
 
   if (cmd === "song" || cmd === "lyrics") {
     if (!args) return need(cmd + " <song title or artist>");
+    if (cmd === "song") {
+      const clientId = process.env.JAMENDO_CLIENT_ID;
+      if (!clientId) return send("◈ NEXUS SONG\nSong downloads are being configured. Please try again later.");
+      const searchUrl = "https://api.jamendo.com/v3.0/tracks/?client_id=" + encode(clientId) +
+        "&format=json&limit=5&search=" + encode(args) +
+        "&audioformat=mp32&audiodlformat=mp32&include=licenses";
+      const response = await fetch(searchUrl, {
+        headers: { "User-Agent": "DannyBot/1.0 (WhatsApp music assistant)" },
+        signal: AbortSignal.timeout(15000)
+      });
+      if (!response.ok) throw new Error("Music search is temporarily unavailable (HTTP " + response.status + ").");
+      const data = await response.json();
+      const tracks = (data.results || []).filter(t => t.name && t.artist_name);
+      if (!tracks.length) return send("No matching downloadable tracks found. Try another title or artist.");
+      const track = tracks.find(t => t.audiodownload_allowed === true && t.audiodownload);
+      if (!track) {
+        const first = tracks[0];
+        return send("◈ NEXUS SONG SEARCH\n" + first.name + " — " + first.artist_name +
+          "\nThis track isn't marked as downloadable by its artist.\nListen here: " + (first.shareurl || "https://www.jamendo.com"));
+      }
+      const audioResponse = await fetch(track.audiodownload, {
+        headers: { "User-Agent": "DannyBot/1.0 (WhatsApp music assistant)" },
+        signal: AbortSignal.timeout(45000)
+      });
+      if (!audioResponse.ok) throw new Error("The artist's download is temporarily unavailable. Try another track.");
+      const declaredSize = Number(audioResponse.headers.get("content-length") || 0);
+      if (declaredSize > 15 * 1024 * 1024) return send("That audio file is too large to attach in WhatsApp. Open the artist's download page instead: " + (track.shareurl || "https://www.jamendo.com"));
+      const audioBuffer = Buffer.from(await audioResponse.arrayBuffer());
+      if (!audioBuffer.length || audioBuffer.length > 15 * 1024 * 1024) {
+        return send("That audio file is too large or unavailable for a WhatsApp attachment. Artist page: " + (track.shareurl || "https://www.jamendo.com"));
+      }
+      const safeName = (track.name + " - " + track.artist_name).replace(/[^a-z0-9 _-]/gi, "").trim().slice(0, 100) || "Danny-song";
+      return sock.sendMessage(jid, {
+        audio: audioBuffer,
+        mimetype: "audio/mpeg",
+        fileName: safeName + ".mp3",
+        ptt: false
+      });
+    }
     const response = await fetch("https://api.deezer.com/search?q=" + encode(args) + "&limit=3", {
       headers: { "User-Agent": "DannyBot/1.0 (music search)" },
       signal: AbortSignal.timeout(12000)
@@ -33,32 +72,22 @@ async function runExtraCommand(sock, jid, cmd, rawArgs, ctx = {}) {
     const data = await response.json();
     const tracks = (data.data || []).filter(t => t.title && t.artist?.name);
     if (!tracks.length) return send("No matching songs found. Try adding the artist name.");
-    if (cmd === "lyrics") {
-      const lookup = await fetch("https://lrclib.net/api/v2/search?q=" + encode(args), {
-        headers: { "User-Agent": "DannyBot/1.0 (WhatsApp music assistant; https://github.com/omeogodestiny-lab/danny-bot)" },
-        signal: AbortSignal.timeout(15000)
-      });
-      if (lookup.status === 429) throw new Error("LRCLIB is rate-limiting requests. Try again in a little while.");
-      if (!lookup.ok) throw new Error("LRCLIB lookup failed (HTTP " + lookup.status + ").");
-      const records = await lookup.json();
-      const record = Array.isArray(records) ? records.find(x => x.trackName && x.artistName && (x.hasPlainLyrics || x.hasSyncedLyrics)) : null;
-      if (!record) return send("No lyrics record found for that search. Try the exact song title and artist.");
-      const geniusSearch = "https://genius.com/search?q=" + encode(record.trackName + " " + record.artistName);
-      return send("◈ NEXUS LYRICS LOOKUP\\n" +
-        "Song: " + record.trackName + "\\nArtist: " + record.artistName +
-        "\\nAlbum: " + (record.albumName || "Unknown") +
-        "\\nLyrics record: found on LRCLIB" +
-        "\\n\\nOpen the lyrics page: " + geniusSearch +
-        "\\n\\nDanny Bot finds the matching track but links to the lyrics provider rather than reproducing full copyrighted lyrics.");
-    }
-    const lines = tracks.map((t, i) =>
-      (i + 1) + ". " + t.title + " — " + t.artist.name +
-      "\nAlbum: " + (t.album?.title || "Unknown") +
-      "\nDuration: " + Math.floor((t.duration || 0) / 60) + ":" + String((t.duration || 0) % 60).padStart(2, "0") +
-      (t.preview ? "\n30-second preview: " + t.preview : "") +
-      (t.link ? "\nDeezer: " + t.link : "")
-    );
-    return send("◈ NEXUS SONG SEARCH\n\n" + lines.join("\n\n"));
+    const lookup = await fetch("https://lrclib.net/api/v2/search?q=" + encode(args), {
+      headers: { "User-Agent": "DannyBot/1.0 (WhatsApp music assistant; https://github.com/omeogodestiny-lab/danny-bot)" },
+      signal: AbortSignal.timeout(15000)
+    });
+    if (lookup.status === 429) throw new Error("LRCLIB is rate-limiting requests. Try again in a little while.");
+    if (!lookup.ok) throw new Error("LRCLIB lookup failed (HTTP " + lookup.status + ").");
+    const records = await lookup.json();
+    const record = Array.isArray(records) ? records.find(x => x.trackName && x.artistName && (x.hasPlainLyrics || x.hasSyncedLyrics)) : null;
+    if (!record) return send("No lyrics record found for that search. Try the exact song title and artist.");
+    const geniusSearch = "https://genius.com/search?q=" + encode(record.trackName + " " + record.artistName);
+    return send("◈ NEXUS LYRICS LOOKUP\n" +
+      "Song: " + record.trackName + "\nArtist: " + record.artistName +
+      "\nAlbum: " + (record.albumName || "Unknown") +
+      "\nLyrics record: found on LRCLIB" +
+      "\n\nOpen the lyrics page: " + geniusSearch +
+      "\n\nDanny Bot links to the lyrics provider rather than reproducing full copyrighted lyrics.");
   }
 
   if (cmd === "weather") {
