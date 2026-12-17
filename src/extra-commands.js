@@ -99,44 +99,21 @@ async function runExtraCommand(sock, jid, cmd, rawArgs, ctx = {}) {
   }
 
   if (cmd === "waifu") {
-    // Randomly rotate between two SFW anime-image sources.
-    const useWaifuIm = Math.random() < 0.5;
-    let imageUrl;
-    let source;
-    let details = "";
+    const data = await fetchJson("https://nekos.best/api/v2/waifu");
+    const waifu = data.results?.[0];
+    if (!waifu?.url) throw new Error("The waifu image provider returned no image. Try again shortly.");
 
-    if (useWaifuIm) {
-      const params = new URLSearchParams({
-        IncludedTags: "waifu",
-        IsNsfw: "False",
-        PageSize: "1"
-      });
-      params.append("ExcludedTags", "oppai");
-      params.append("ExcludedTags", "ecchi");
-      params.append("ExcludedTags", "hentai");
-      const data = await fetchJson("https://api.waifu.im/images?" + params.toString());
-      const waifu = data.items?.[0];
-      imageUrl = waifu?.url;
-      source = "Waifu.im";
-      const artist = waifu?.artists?.[0]?.name;
-      if (artist) details = "Artist: " + artist + "\\n";
-    } else {
-      const data = await fetchJson("https://nekos.best/api/v2/waifu");
-      const waifu = data.results?.[0];
-      imageUrl = waifu?.url;
-      source = "nekos.best";
-      if (waifu?.anime_name) details += "Anime: " + waifu.anime_name + "\\n";
-      if (waifu?.artist_name) details += "Artist: " + waifu.artist_name + "\\n";
-    }
-
-    if (!imageUrl) throw new Error("The waifu image provider returned no image. Try again shortly.");
-    const imageResponse = await fetch(imageUrl, {
+    const imageResponse = await fetch(waifu.url, {
       headers: { "User-Agent": "DannyBot/1.0" },
       signal: AbortSignal.timeout(20000)
     });
     if (!imageResponse.ok) throw new Error("Could not download the anime image. Try again shortly.");
+
     const imageBuffer = Buffer.from(await imageResponse.arrayBuffer());
-    const caption = "◈ NEXUS WAIFU\\n" + details + "SFW anime art · Source: " + source;
+    const details =
+      (waifu.anime_name ? "Anime: " + waifu.anime_name + "\\n" : "") +
+      (waifu.artist_name ? "Artist: " + waifu.artist_name + "\\n" : "");
+    const caption = "◈ NEXUS WAIFU\\n" + details + "Source: nekos.best";
     return sock.sendMessage(jid, { image: imageBuffer, caption });
   }
 
